@@ -31,7 +31,7 @@ npm run check         # typecheck + tests (the API tests run against the real mi
 
 ## Deploy
 
-Every push to `main` runs the checks and, if they pass, migrates the production D1 and deploys the Worker (`.github/workflows/deploy.yml`). It needs two repository secrets: `CLOUDFLARE_API_TOKEN` (Workers Scripts and D1 edit) and `CLOUDFLARE_ACCOUNT_ID`.
+Cloudflare Workers Builds deploys every push to `main`: build `npx vite build`, deploy `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`. GitHub Actions only runs the checks.
 
 First admin on an empty database:
 
