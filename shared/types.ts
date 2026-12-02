@@ -8,8 +8,8 @@ export type ProjectStatus = 'active' | 'on_hold' | 'done'
 export type Tone = 'blue' | 'pink' | 'green' | 'orange' | 'violet' | 'teal' | 'yellow' | 'grey'
 export const TONES: Tone[] = ['blue', 'pink', 'green', 'orange', 'violet', 'teal', 'yellow', 'grey']
 
-export type Me = { id: string; email: string; name: string; role: Role; color: string; lang: Lang }
-export type Person = { id: string; name: string; email: string; role: Role; color: string; active: boolean }
+export type Me = { id: string; email: string; name: string; role: Role; color: string; lang: Lang; photoUrl: string | null }
+export type Person = { id: string; name: string; email: string; role: Role; color: string; active: boolean; photoUrl: string | null }
 export type Category = { id: string; name: string; tone: Tone; position: number; active: boolean }
 
 export type Move = { id: string; fromDate: string; toDate: string; reason: string; userId: string; createdAt: number }
@@ -18,7 +18,7 @@ export type Project = {
   id: string
   name: string
   description: string
-  categoryId: string
+  categoryIds: string[]
   leadId: string
   due: string
   status: ProjectStatus
@@ -51,9 +51,28 @@ export type Task = {
   checkDone: number
   checkTotal: number
 }
+export type AttachmentKind = 'description' | 'done'
+export type Attachment = {
+  id: string
+  taskId: string
+  kind: AttachmentKind
+  name: string
+  size: number
+  contentType: string
+  url: string
+  uploadedBy: string
+  createdAt: number
+}
 export type ChecklistItem = { id: string; text: string; done: boolean; position: number }
 export type Comment = { id: string; userId: string; body: string; createdAt: number }
-export type TaskDetail = Task & { checklist: ChecklistItem[]; comments: Comment[]; moves: Move[]; createdBy: string }
+export type TaskDetail = Task & {
+  checklist: ChecklistItem[]
+  comments: Comment[]
+  moves: Move[]
+  attachments: Attachment[]
+  doneNote: string | null
+  createdBy: string
+}
 
 export type Bootstrap = { me: Me; people: Person[]; categories: Category[] }
 
@@ -74,3 +93,5 @@ export type ApiErrorCode =
   | 'email_taken'
   | 'password_too_short'
   | 'cross_site'
+  | 'file_too_large'
+  | 'invalid_file_type'

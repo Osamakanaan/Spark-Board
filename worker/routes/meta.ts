@@ -2,20 +2,21 @@ import { asc, eq, ne, and } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { categories, sessions, users } from '../../db/schema'
 import { TONES, type Bootstrap, type Category, type Person } from '../../shared/types'
-import { requireAdmin, toMe, type AppEnv } from '../auth'
+import { photoUrl, requireAdmin, toMe, type AppEnv } from '../auth'
 import { getDb, newId } from '../db'
 import { fail, oneOf, readBody, str } from '../http'
 import { hashPassword, MIN_PASSWORD, verifyPassword } from '../password'
 
 export const metaRoutes = new Hono<AppEnv>()
 
-const toPerson = (u: typeof users.$inferSelect): Person => ({
+export const toPerson = (u: typeof users.$inferSelect): Person => ({
   id: u.id,
   name: u.name,
   email: u.email,
   role: u.role,
   color: u.color,
   active: u.active,
+  photoUrl: photoUrl(u.photoKey),
 })
 
 metaRoutes.get('/bootstrap', async (c) => {

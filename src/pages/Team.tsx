@@ -1,5 +1,5 @@
-import { Plus } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { Camera, Plus, Trash } from '@phosphor-icons/react'
+import { useRef, useState } from 'react'
 import { dueState } from '../../shared/dates'
 import type { Me, Person, Role } from '../../shared/types'
 import { Dropdown } from '../components/Pickers'
@@ -9,6 +9,8 @@ import { api, errCode } from '../lib/api'
 import { useStore } from '../store'
 
 const COLORS = ['#ff7a1a', '#4f7df0', '#e2508f', '#22b07a', '#8a63f0', '#1fa7b8', '#e8b400', '#5b5b66']
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024
+const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 
 function AddPerson({ onDone }: { onDone: () => void }) {
   const s = useStore()
@@ -94,6 +96,51 @@ function MyAccount() {
   const [cur, setCur] = useState('')
   const [next, setNext] = useState('')
   const [err, setErr] = useState('')
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoErr, setPhotoErr] = useState('')
+  const photoRef = useRef<HTMLInputElement>(null)
+
+  const uploadPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setPhotoErr('')
+    if (file.type && !PHOTO_TYPES.has(file.type)) {
+      setPhotoErr(t.errors.invalid_file_type)
+      return
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      setPhotoErr(t.errors.file_too_large)
+      return
+    }
+    setPhotoBusy(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const r = await api<{ photoUrl: string }>(`/users/${s.me.id}/photo`, { method: 'PUT', body: fd })
+      s.setPersonPhoto(s.me.id, r.photoUrl)
+      s.toast(t.tPhotoSaved)
+    } catch (x) {
+      setPhotoErr(t.errors[errCode(x)])
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
+  const removePhoto = async () => {
+    setPhotoErr('')
+    setPhotoBusy(true)
+    try {
+      await api(`/users/${s.me.id}/photo`, { method: 'DELETE' })
+      s.setPersonPhoto(s.me.id, null)
+      s.toast(t.tPhotoRemoved)
+    } catch (x) {
+      setPhotoErr(t.errors[errCode(x)])
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
   return (
     <form
       className="panel a"
@@ -114,6 +161,26 @@ function MyAccount() {
       <div className="panel-h">
         <h2>{t.myAccount}</h2>
       </div>
+      <div className="field">
+        <span className="label">{t.photo}</span>
+        <div className="my-photo">
+          <Avatar id={s.me.id} ring="var(--card-2)" />
+          <input ref={photoRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={uploadPhoto} />
+          <div className="my-photo-btns">
+            <button type="button" className="pillbtn sm line" disabled={photoBusy} onClick={() => photoRef.current?.click()}>
+              <Camera className="icon" />
+              {photoBusy ? t.uploading : s.me.photoUrl ? t.changePhoto : t.uploadPhoto}
+            </button>
+            {s.me.photoUrl && (
+              <button type="button" className="pillbtn sm line" disabled={photoBusy} onClick={removePhoto}>
+                <Trash className="icon" />
+                {t.removePhoto}
+              </button>
+            )}
+          </div>
+        </div>
+        {photoErr && <span className="err">{photoErr}</span>}
+      </div>
       {err && <div className="field bad"><span className="err">{err}</span></div>}
       <div className="g2">
         <div className="field">
@@ -131,6 +198,49 @@ function MyAccount() {
         </button>
       </div>
     </form>
+  )
+}
+
+function RowPhotoButton({ personId }: { personId: string }) {
+  const s = useStore()
+  const { t } = s
+  const ref = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (file.type && !PHOTO_TYPES.has(file.type)) {
+      s.toast(t.errors.invalid_file_type)
+      return
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      s.toast(t.errors.file_too_large)
+      return
+    }
+    setBusy(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const r = await api<{ photoUrl: string }>(`/users/${personId}/photo`, { method: 'PUT', body: fd })
+      s.setPersonPhoto(personId, r.photoUrl)
+      s.toast(t.tPhotoSaved)
+    } catch (x) {
+      s.toast(t.errors[errCode(x)])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={onFile} />
+      <button type="button" className="pillbtn sm line" disabled={busy} onClick={() => ref.current?.click()} title={t.changePhoto}>
+        <Camera className="icon" />
+        <span className="photo-btn-lab">{busy ? t.uploading : t.changePhoto}</span>
+      </button>
+    </>
   )
 }
 
@@ -185,28 +295,31 @@ export default function Team() {
                     {late > 0 && <span style={{ color: 'var(--late)' }}> · {t.lateTasks(late)}</span>}
                   </small>
                 </span>
-                <span className="role">
+                <span className="prow2-act">
+                  <span className="role">
+                    {admin && !self ? (
+                      <Dropdown
+                        value={p.role}
+                        options={[
+                          { v: 'member', label: t.member },
+                          { v: 'admin', label: t.admin },
+                        ]}
+                        onChange={(v) => change(p, { role: v })}
+                        label={t.role}
+                      />
+                    ) : (
+                      <span className="stchip">{p.role === 'admin' ? t.admin : t.member}</span>
+                    )}
+                  </span>
+                  {(admin || self) && <RowPhotoButton personId={p.id} />}
                   {admin && !self ? (
-                    <Dropdown
-                      value={p.role}
-                      options={[
-                        { v: 'member', label: t.member },
-                        { v: 'admin', label: t.admin },
-                      ]}
-                      onChange={(v) => change(p, { role: v })}
-                      label={t.role}
-                    />
+                    <button className="pillbtn sm line" onClick={() => change(p, { active: !p.active })}>
+                      {p.active ? t.turnOff : t.turnOn}
+                    </button>
                   ) : (
-                    <span className="stchip">{p.role === 'admin' ? t.admin : t.member}</span>
+                    <span className="stchip">{p.active ? t.active : t.off}</span>
                   )}
                 </span>
-                {admin && !self ? (
-                  <button className="pillbtn sm line" onClick={() => change(p, { active: !p.active })}>
-                    {p.active ? t.turnOff : t.turnOn}
-                  </button>
-                ) : (
-                  <span className="stchip">{p.active ? t.active : t.off}</span>
-                )}
               </div>
             )
           })}

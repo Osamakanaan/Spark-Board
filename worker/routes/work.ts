@@ -9,12 +9,13 @@ import {
   PROJECT_STATUSES,
   projects,
   TASK_STATUSES,
+  taskAttachments,
   taskMembers,
   tasks,
   users,
 } from '../../db/schema'
 import { earliestAllowedDay, isDay, toDay } from '../../shared/dates'
-import type { Move, Project, ProjectDetail, Task, TaskDetail } from '../../shared/types'
+import type { Attachment, Move, Project, ProjectDetail, Task, TaskDetail } from '../../shared/types'
 import type { AppEnv } from '../auth'
 import { getDb, newId, type Db } from '../db'
 import { fail, oneOf, readBody, str } from '../http'
@@ -41,6 +42,18 @@ const toMove = (m: typeof deadlineMoves.$inferSelect): Move => ({
   reason: m.reason,
   userId: m.userId,
   createdAt: m.createdAt,
+})
+
+export const toAttachment = (a: typeof taskAttachments.$inferSelect): Attachment => ({
+  id: a.id,
+  taskId: a.taskId,
+  kind: a.kind,
+  name: a.name,
+  size: a.size,
+  contentType: a.contentType,
+  url: `/api/files/${a.r2Key}`,
+  uploadedBy: a.uploadedBy,
+  createdAt: a.createdAt,
 })
 
 async function exists(db: Db, table: typeof users | typeof categories | typeof projects, id: unknown) {
@@ -93,18 +106,21 @@ async function listTasks(db: Db, only?: { projectId?: string; id?: string }): Pr
 async function taskDetail(db: Db, id: string): Promise<TaskDetail | null> {
   const [task] = await listTasks(db, { id })
   if (!task) return null
-  const [row, checklist, notes, moves] = await Promise.all([
-    db.select({ createdBy: tasks.createdBy }).from(tasks).where(eq(tasks.id, id)).get(),
+  const [row, checklist, notes, moves, atts] = await Promise.all([
+    db.select({ createdBy: tasks.createdBy, doneNote: tasks.doneNote }).from(tasks).where(eq(tasks.id, id)).get(),
     db.select().from(checklistItems).where(eq(checklistItems.taskId, id)).orderBy(asc(checklistItems.position)).all(),
     db.select().from(comments).where(eq(comments.taskId, id)).orderBy(asc(comments.createdAt)).all(),
     db.select().from(deadlineMoves).where(eq(deadlineMoves.taskId, id)).orderBy(asc(deadlineMoves.createdAt)).all(),
+    db.select().from(taskAttachments).where(eq(taskAttachments.taskId, id)).orderBy(asc(taskAttachments.createdAt)).all(),
   ])
   return {
     ...task,
     createdBy: row!.createdBy,
+    doneNote: row!.doneNote ?? null,
     checklist: checklist.map((x) => ({ id: x.id, text: x.text, done: x.done, position: x.position })),
     comments: notes.map((x) => ({ id: x.id, userId: x.userId, body: x.body, createdAt: x.createdAt })),
     moves: moves.map(toMove),
+    attachments: atts.map(toAttachment),
   }
 }
 
@@ -131,14 +147,23 @@ workRoutes.post('/tasks', async (c) => {
   if (dueErr) return fail(c, dueErr)
 
   let categoryId = typeof input.categoryId === 'string' ? input.categoryId : ''
+  if (categoryId) {
+    if (!(await exists(db, categories, categoryId))) return fail(c, 'bad_request')
+  } else {
+    const first = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(eq(categories.active, true))
+      .orderBy(asc(categories.position), asc(categories.name))
+      .get()
+    if (!first) return fail(c, 'bad_request')
+    categoryId = first.id
+  }
   let projectId: string | null = null
   if (input.projectId) {
-    const project = typeof input.projectId === 'string' ? await db.select().from(projects).where(eq(projects.id, input.projectId)).get() : undefined
-    if (!project) return fail(c, 'bad_request')
-    projectId = project.id
-    if (!categoryId) categoryId = project.categoryId
+    if (!(await exists(db, projects, input.projectId))) return fail(c, 'bad_request')
+    projectId = input.projectId as string
   }
-  if (!(await exists(db, categories, categoryId))) return fail(c, 'bad_request')
   const assigneeId = typeof input.assigneeId === 'string' && input.assigneeId ? input.assigneeId : me.id
   if (!(await exists(db, users, assigneeId))) return fail(c, 'bad_request')
 
@@ -184,6 +209,7 @@ workRoutes.patch('/tasks/:id', async (c) => {
     set.title = title
   }
   if (input.description !== undefined) set.description = str(input.description, 5000)
+  if (typeof input.doneNote === 'string') set.doneNote = str(input.doneNote, 4000) || null
   const status = oneOf(input.status, TASK_STATUSES)
   if (status && status !== task.status) {
     set.status = status
@@ -286,7 +312,10 @@ async function listProjects(db: Db, today: string, onlyId?: string): Promise<Pro
   if (onlyId) rows = rows.filter((p) => p.id === onlyId)
   if (!rows.length) return []
   const [all, moves] = await Promise.all([
-    db.select({ projectId: tasks.projectId, status: tasks.status, due: tasks.due, assigneeId: tasks.assigneeId }).from(tasks).all(),
+    db
+      .select({ projectId: tasks.projectId, categoryId: tasks.categoryId, status: tasks.status, due: tasks.due, assigneeId: tasks.assigneeId })
+      .from(tasks)
+      .all(),
     db.select({ projectId: deadlineMoves.projectId }).from(deadlineMoves).all(),
   ])
   return rows.map((p) => {
@@ -295,7 +324,7 @@ async function listProjects(db: Db, today: string, onlyId?: string): Promise<Pro
       id: p.id,
       name: p.name,
       description: p.description,
-      categoryId: p.categoryId,
+      categoryIds: [...new Set(mine.map((t) => t.categoryId))],
       leadId: p.leadId,
       due: p.due,
       status: p.status,
@@ -326,7 +355,6 @@ workRoutes.post('/projects', async (c) => {
   if (!name) return fail(c, 'name_required')
   const dueErr = dueProblem(input.due)
   if (dueErr) return fail(c, dueErr)
-  if (!(await exists(db, categories, input.categoryId))) return fail(c, 'bad_request')
   const leadId = typeof input.leadId === 'string' && input.leadId ? input.leadId : c.get('me').id
   if (!(await exists(db, users, leadId))) return fail(c, 'bad_request')
   const id = newId()
@@ -334,7 +362,6 @@ workRoutes.post('/projects', async (c) => {
     id,
     name,
     description: str(input.description, 5000),
-    categoryId: input.categoryId as string,
     leadId,
     due: input.due as string,
     createdBy: c.get('me').id,
@@ -361,10 +388,6 @@ workRoutes.patch('/projects/:id', async (c) => {
     set.name = name
   }
   if (input.description !== undefined) set.description = str(input.description, 5000)
-  if (input.categoryId !== undefined) {
-    if (!(await exists(db, categories, input.categoryId))) return fail(c, 'bad_request')
-    set.categoryId = input.categoryId as string
-  }
   if (input.leadId !== undefined) {
     if (!(await exists(db, users, input.leadId))) return fail(c, 'bad_request')
     set.leadId = input.leadId as string

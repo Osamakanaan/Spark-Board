@@ -19,6 +19,7 @@ export const users = sqliteTable('users', {
   role: text('role', { enum: ['admin', 'member'] }).notNull().default('member'),
   color: text('color').notNull().default('#ff7a1a'),
   lang: text('lang', { enum: ['ar', 'en'] }).notNull().default('ar'),
+  photoKey: text('photo_key'),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
   failedLogins: integer('failed_logins').notNull().default(0),
   lockedUntil: integer('locked_until'),
@@ -48,7 +49,7 @@ export const projects = sqliteTable('projects', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
-  categoryId: text('category_id').notNull().references(() => categories.id),
+  categoryId: text('category_id').references(() => categories.id),
   leadId: text('lead_id').notNull().references(() => users.id),
   /** Required: a project without a deadline is not allowed. */
   due: text('due').notNull(),
@@ -76,6 +77,7 @@ export const tasks = sqliteTable(
     createdBy: text('created_by').notNull().references(() => users.id),
     createdAt: integer('created_at').notNull().default(now),
     doneAt: integer('done_at'),
+    doneNote: text('done_note'),
   },
   (t) => [index('tasks_project').on(t.projectId), index('tasks_due').on(t.due), index('tasks_assignee').on(t.assigneeId)],
 )
@@ -128,4 +130,21 @@ export const comments = sqliteTable(
     createdAt: integer('created_at').notNull().default(now),
   },
   (t) => [index('comments_task').on(t.taskId)],
+)
+
+export const ATTACHMENT_KINDS = ['description', 'done'] as const
+export const taskAttachments = sqliteTable(
+  'task_attachments',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id').notNull().references(() => tasks.id),
+    kind: text('kind', { enum: ATTACHMENT_KINDS }).notNull(),
+    name: text('name').notNull(),
+    size: integer('size').notNull(),
+    contentType: text('content_type').notNull(),
+    r2Key: text('r2_key').notNull().unique(),
+    uploadedBy: text('uploaded_by').notNull().references(() => users.id),
+    createdAt: integer('created_at').notNull().default(now),
+  },
+  (t) => [index('attachments_task').on(t.taskId)],
 )

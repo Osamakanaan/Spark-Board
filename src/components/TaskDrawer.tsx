@@ -4,6 +4,7 @@ import type { TaskDetail } from '../../shared/types'
 import { api, errCode } from '../lib/api'
 import { fmtFull, fmtMid, fmtShort } from '../lib/format'
 import { useStore } from '../store'
+import { AttachmentList, AttachmentUploader } from './Attachments'
 import { History, MoveDeadlineForm } from './MoveDeadline'
 import { Dropdown } from './Pickers'
 import { useSetStatus } from './TaskViews'
@@ -24,6 +25,7 @@ export function TaskDrawer() {
   const [pp, setPp] = useState(false)
   const [step, setStep] = useState('')
   const [comment, setComment] = useState('')
+  const [busyAttId, setBusyAttId] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
   const setStatus = useSetStatus()
 
@@ -50,6 +52,12 @@ export function TaskDrawer() {
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    if (s.lastTaskDetail && s.lastTaskDetail.task.id === id) {
+      setTask(s.lastTaskDetail.task)
+    }
+  }, [s.lastTaskDetail, id])
+
+  useEffect(() => {
     if (fresh) {
       const h = setTimeout(() => setFresh(false), 700)
       return () => clearTimeout(h)
@@ -70,6 +78,18 @@ export function TaskDrawer() {
     }
   }
   const patch = (body: Record<string, unknown>) => call(`/tasks/${task!.id}`, { method: 'PATCH', body })
+  const deleteAttachment = async (attId: string) => {
+    setBusyAttId(attId)
+    try {
+      await api(`/attachments/${attId}`, { method: 'DELETE' })
+      if (!task) return
+      apply({ ...task, attachments: task.attachments.filter((a) => a.id !== attId) })
+    } catch (e) {
+      s.toast(t.errors[errCode(e)])
+    } finally {
+      setBusyAttId(null)
+    }
+  }
 
   const on = !!id && !!task && task.id === id
   const tk = task
@@ -119,6 +139,18 @@ export function TaskDrawer() {
                   if (e.target.value.trim() !== tk.description) patch({ description: e.target.value.trim() })
                 }}
               />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
+                <AttachmentUploader
+                  taskId={tk.id}
+                  kind="description"
+                  onUploaded={(att) => apply({ ...tk, attachments: [...tk.attachments, att] })}
+                />
+                <AttachmentList
+                  attachments={tk.attachments.filter((a) => a.kind === 'description')}
+                  onDelete={deleteAttachment}
+                  busyId={busyAttId}
+                />
+              </div>
             </div>
 
             <div className={`dl ${big!.kind}`}>
@@ -191,7 +223,7 @@ export function TaskDrawer() {
                     { v: '-', label: t.noProject },
                     ...s.projects
                       .filter((p) => p.status !== 'done' || p.id === tk.projectId)
-                      .map((p) => ({ v: p.id, label: p.name, sw: TONE[s.category(p.categoryId)?.tone ?? 'grey'][2] })),
+                      .map((p) => ({ v: p.id, label: p.name })),
                   ]}
                   onChange={(v) => patch({ projectId: v === '-' ? null : v })}
                   label={t.project}
@@ -274,7 +306,17 @@ export function TaskDrawer() {
 
             <div>
               <div className="sh">{t.history}</div>
-              <History createdAt={tk.createdAt} createdBy={tk.createdBy} moves={tk.moves} doneAt={tk.doneAt} doneBy={tk.assigneeId} />
+              <History
+                createdAt={tk.createdAt}
+                createdBy={tk.createdBy}
+                moves={tk.moves}
+                doneAt={tk.doneAt}
+                doneBy={tk.assigneeId}
+                doneNote={tk.doneNote}
+                doneAttachments={tk.attachments.filter((a) => a.kind === 'done')}
+                onDeleteAttachment={deleteAttachment}
+                busyAttId={busyAttId}
+              />
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -310,13 +352,7 @@ export function TaskDrawer() {
           </div>
           <div className="df">
             {!done ? (
-              <button
-                className="pillbtn dark"
-                onClick={async () => {
-                  const r = await setStatus(tk, 'done')
-                  if (r) s.openTask(null)
-                }}
-              >
+              <button className="pillbtn dark" onClick={() => setStatus(tk, 'done')}>
                 <Check className="icon" weight="bold" />
                 {t.markDone}
               </button>

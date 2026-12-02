@@ -35,19 +35,40 @@ export async function seed(env: Bindings) {
   ])
 }
 
-type Options = { method?: string; body?: unknown; cookie?: string; origin?: string }
+type Options = {
+  method?: string
+  body?: unknown
+  formData?: FormData
+  headers?: Record<string, string>
+  cookie?: string
+  origin?: string
+}
 
 export async function call(env: Bindings, url: string, o: Options = {}) {
-  const headers: Record<string, string> = { 'content-type': 'application/json', host: 'spark.test' }
+  const headers: Record<string, string> = { host: 'spark.test', ...o.headers }
+  if (!o.formData && !headers['content-type']) headers['content-type'] = 'application/json'
   if (o.cookie) headers.cookie = o.cookie
   if (o.origin) headers.origin = o.origin
+  const body = o.formData ?? (o.body !== undefined ? JSON.stringify(o.body) : undefined)
   const res = await app.request(
     `http://spark.test${url}`,
-    { method: o.method ?? (o.body ? 'POST' : 'GET'), headers, body: o.body ? JSON.stringify(o.body) : undefined },
+    { method: o.method ?? (body ? 'POST' : 'GET'), headers, body },
     env,
   )
-  const json = (await res.json().catch(() => null)) as any
-  return { status: res.status, json, setCookie: res.headers.get('set-cookie') }
+  const buf = await res.arrayBuffer()
+  const text = new TextDecoder().decode(buf)
+  let json: any = null
+  try {
+    json = JSON.parse(text)
+  } catch {}
+  return {
+    status: res.status,
+    json,
+    text,
+    bytes: new Uint8Array(buf),
+    headers: res.headers,
+    setCookie: res.headers.get('set-cookie'),
+  }
 }
 
 export async function login(env: Bindings, email: string, password = PASSWORD) {

@@ -34,10 +34,10 @@ await db.insert(categories).values([
 ])
 
 await db.insert(projects).values([
-  { id: 'p-ems', name: 'نظام إدارة المعاهد v1.4', description: 'إصدار الإيصالات الجديدة وتقارير الحضور.', categoryId: 'c-dev', leadId: 'u-omar', due: d(18), createdBy: 'u-osama', createdAt: ago(20) },
-  { id: 'p-ramadan', name: 'حملة رمضان', description: 'بوسترات، ريلز، وإعلانات ممولة لثلاثة عملاء.', categoryId: 'c-mkt', leadId: 'u-lina', due: d(9), createdBy: 'u-osama', createdAt: ago(14) },
-  { id: 'p-brand', name: 'هوية مطعم الزيتون', description: 'شعار، ألوان، وقائمة طعام مطبوعة.', categoryId: 'c-gfx', leadId: 'u-kareem', due: d(-2), createdBy: 'u-osama', createdAt: ago(30) },
-  { id: 'p-site', name: 'موقع سبارك لايت', description: 'الموقع الجديد للشركة بالعربي والإنجليزي.', categoryId: 'c-dev', leadId: 'u-osama', due: d(40), createdBy: 'u-osama', createdAt: ago(6) },
+  { id: 'p-ems', name: 'نظام إدارة المعاهد v1.4', description: 'إصدار الإيصالات الجديدة وتقارير الحضور.', leadId: 'u-omar', due: d(18), createdBy: 'u-osama', createdAt: ago(20) },
+  { id: 'p-ramadan', name: 'حملة رمضان', description: 'بوسترات، ريلز، وإعلانات ممولة لثلاثة عملاء.', leadId: 'u-lina', due: d(9), createdBy: 'u-osama', createdAt: ago(14) },
+  { id: 'p-brand', name: 'هوية مطعم الزيتون', description: 'شعار، ألوان، وقائمة طعام مطبوعة.', leadId: 'u-kareem', due: d(-2), createdBy: 'u-osama', createdAt: ago(30) },
+  { id: 'p-site', name: 'موقع سبارك لايت', description: 'الموقع الجديد للشركة بالعربي والإنجليزي.', leadId: 'u-osama', due: d(40), createdBy: 'u-osama', createdAt: ago(6) },
 ])
 await db.insert(deadlineMoves).values([
   { id: 'm-p1', projectId: 'p-brand', fromDate: d(-9), toDate: d(-2), reason: 'العميل غيّر اسم المطعم بعد أول مسودة.', userId: 'u-kareem', createdAt: ago(10) },

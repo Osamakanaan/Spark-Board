@@ -16,3 +16,7 @@ export const fmtPick = (lang: Lang, d: string) =>
 export const fmtMonth = (lang: Lang, d: Date) => d.toLocaleDateString(loc(lang), { month: 'long', year: 'numeric' })
 export const fmtWeekday = (lang: Lang, d: string | Date) =>
   (typeof d === 'string' ? fromDay(d) : d).toLocaleDateString(loc(lang), { weekday: 'short' })
+
+export function fmtSize(bytes: number): string {
+  return bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}

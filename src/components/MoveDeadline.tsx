@@ -1,10 +1,11 @@
 import { Flag } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { addDays } from '../../shared/dates'
-import type { Move } from '../../shared/types'
+import type { Attachment, Move } from '../../shared/types'
 import { api, errCode } from '../lib/api'
 import { fmtShort } from '../lib/format'
 import { useStore } from '../store'
+import { AttachmentList } from './Attachments'
 import { DatePicker } from './Pickers'
 
 /** Ask for a later date and a reason; the API logs the move. */
@@ -70,22 +71,59 @@ export function MoveDeadlineForm<T>({ url, due, onDone, onCancel }: { url: strin
 }
 
 /** Timeline: created, every move with its reason, done. */
-export function History({ createdAt, createdBy, moves, doneAt, doneBy }: { createdAt: number; createdBy: string; moves: Move[]; doneAt: number | null; doneBy: string }) {
+export function History({
+  createdAt,
+  createdBy,
+  moves,
+  doneAt,
+  doneBy,
+  doneNote,
+  doneAttachments,
+  onDeleteAttachment,
+  busyAttId,
+}: {
+  createdAt: number
+  createdBy: string
+  moves: Move[]
+  doneAt: number | null
+  doneBy: string
+  doneNote?: string | null
+  doneAttachments?: Attachment[]
+  onDeleteAttachment?: (id: string) => void
+  busyAttId?: string | null
+}) {
   const { t, lang, person } = useStore()
-  const rows = [
+  const hasDoneExtra = Boolean(doneNote || (doneAttachments && doneAttachments.length > 0))
+  const rows: { k: string; at: number | null; text: string; who: string; why: string; isDone?: boolean }[] = [
     { k: 'c', at: createdAt, text: t.hCreated, who: createdBy, why: '' },
     ...[...moves].sort((a, b) => a.createdAt - b.createdAt).map((m) => ({ k: 'm', at: m.createdAt, text: t.hMoved(fmtShort(lang, m.fromDate), fmtShort(lang, m.toDate)), who: m.userId, why: m.reason })),
-    ...(doneAt ? [{ k: 'd', at: doneAt, text: t.hDone, who: doneBy, why: '' }] : []),
+    ...(doneAt
+      ? [{ k: 'd', at: doneAt, text: t.hDone, who: doneBy, why: '', isDone: true }]
+      : hasDoneExtra
+        ? [{ k: 'd', at: null, text: t.doneNote, who: '', why: '', isDone: true }]
+        : []),
   ]
   return (
     <div className="hist">
       {rows.map((h, i) => (
         <div key={i} className={`h ${h.k === 'm' ? 'mv' : ''}`}>
           {h.text}
-          <small className="tnum">
-            {person(h.who)?.name ?? ''} · {fmtShort(lang, h.at)}
-          </small>
+          {h.at !== null && (
+            <small className="tnum">
+              {person(h.who)?.name ?? ''} · {fmtShort(lang, h.at)}
+            </small>
+          )}
           {h.why && <span className="why">{h.why}</span>}
+          {h.isDone && doneNote && (
+            <span className="why" style={{ whiteSpace: 'pre-wrap' }}>
+              {doneNote}
+            </span>
+          )}
+          {h.isDone && doneAttachments && doneAttachments.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <AttachmentList attachments={doneAttachments} onDelete={onDeleteAttachment} busyId={busyAttId} />
+            </div>
+          )}
         </div>
       ))}
     </div>

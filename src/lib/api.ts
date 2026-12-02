@@ -16,11 +16,12 @@ export function setUnauthorizedHandler(fn: () => void) {
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   let res: Response
+  const isForm = init.body instanceof FormData
   try {
     res = await fetch(`/api${path}`, {
       method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
-      headers: init.body !== undefined ? { 'content-type': 'application/json' } : undefined,
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      headers: init.body !== undefined && !isForm ? { 'content-type': 'application/json' } : undefined,
+      body: init.body !== undefined ? (isForm ? (init.body as FormData) : JSON.stringify(init.body)) : undefined,
       credentials: 'same-origin',
     })
   } catch {

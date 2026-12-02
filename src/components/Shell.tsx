@@ -84,120 +84,131 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
         <Spark />
         <span>{t.brand}</span>
       </div>
-      <div className="sgroup">
-        <div className="slabel">{t.menu}</div>
-        <Link className="sitem" to="/" {...cur(path === '/')}>
-          <House className="icon" weight="fill" />
-          <span>{t.overview}</span>
-          {lateTasks.length > 0 && <span className="badge red tnum">{lateTasks.length}</span>}
-        </Link>
-        <Link className="sitem" to="/tasks" {...cur(isTasks && !params.get('cat') && params.get('view') !== 'cal')}>
-          <SquaresFour className="icon" weight="fill" />
-          <span>{t.board}</span>
-          <span className="badge tnum">{openTasks.length}</span>
-        </Link>
-        <Link className="sitem" to="/projects" {...cur(path.startsWith('/projects'))}>
-          <FolderSimple className="icon" weight="fill" />
-          <span>{t.projects}</span>
-          <span className="badge ghost tnum">{activeProjects.length}</span>
-        </Link>
-        <Link className="sitem" to="/tasks?view=cal" {...cur(isTasks && params.get('view') === 'cal' && !params.get('cat'))}>
-          <CalendarDots className="icon" weight="fill" />
-          <span>{t.calendar}</span>
-        </Link>
-      </div>
-
-      <div className="sgroup">
-        <div className="slabel">
-          {t.cats}
-          <button onClick={() => setAdding(!adding)} aria-label={t.addCat} aria-expanded={adding}>
-            <Plus className="icon" weight="bold" />
-          </button>
+      <div className="side-scroll">
+        <div className="sgroup">
+          <div className="slabel">{t.menu}</div>
+          <Link className="sitem" to="/" {...cur(path === '/')}>
+            <House className="icon" weight="fill" />
+            <span>{t.overview}</span>
+            {lateTasks.length > 0 && <span className="badge red tnum">{lateTasks.length}</span>}
+          </Link>
+          <Link className="sitem" to="/tasks" {...cur(isTasks && !params.get('cat') && params.get('view') !== 'cal')}>
+            <SquaresFour className="icon" weight="fill" />
+            <span>{t.board}</span>
+            <span className="badge tnum">{openTasks.length}</span>
+          </Link>
+          <Link className="sitem" to="/projects" {...cur(path.startsWith('/projects'))}>
+            <FolderSimple className="icon" weight="fill" />
+            <span>{t.projects}</span>
+            <span className="badge ghost tnum">{activeProjects.length}</span>
+          </Link>
+          <Link className="sitem" to="/tasks?view=cal" {...cur(isTasks && params.get('view') === 'cal' && !params.get('cat'))}>
+            <CalendarDots className="icon" weight="fill" />
+            <span>{t.calendar}</span>
+          </Link>
         </div>
-        {s.categories
-          .filter((c) => c.active)
-          .map((c) => {
-            const n = openTasks.filter((x) => x.categoryId === c.id).length
-            const late = lateTasks.filter((x) => x.categoryId === c.id).length
-            return (
-              <Link key={c.id} className="sitem" to={`/tasks?cat=${c.id}`} {...cur(isTasks && params.get('cat') === c.id)}>
-                <span className="cdot" style={{ background: TONE[c.tone][2] }} />
-                <span>{c.name}</span>
-                {late ? (
-                  <span className="badge red tnum" title={`${late} ${t.lateS}`}>
-                    {late}
-                  </span>
-                ) : (
-                  <span className="badge ghost tnum">{n}</span>
-                )}
-              </Link>
-            )
-          })}
-        {adding && (
-          <form className="add-cat" onSubmit={addCategory}>
-            <input ref={nameRef} placeholder={t.catName} aria-label={t.catName} autoComplete="off" maxLength={60} />
-            <div className="swatches">
-              {TONES.map((k) => (
-                <button key={k} type="button" style={{ background: TONE[k][2] }} aria-pressed={tone === k} aria-label={k} onClick={() => setTone(k)} />
-              ))}
-            </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <button className="sbtn primary" type="submit">
-                {t.add}
-              </button>
-              <button className="sbtn" type="button" onClick={() => setAdding(false)}>
-                {t.cancel}
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
 
-      <div className="sgroup">
-        <div className="slabel">
-          {t.members}
-          <button onClick={() => (nav('/team'), onClose())} aria-label={t.team}>
-            <UsersThree className="icon" weight="bold" />
-          </button>
-        </div>
-        {s.people
-          .filter((p) => p.active)
-          .map((p) => {
-            const mine = openTasks.filter((x) => x.assigneeId === p.id)
-            const late = mine.filter((x) => dueState(x.due, false, today).kind === 'late').length
-            return (
-              <div className="member" key={p.id}>
-                <Avatar id={p.id} />
-                <div>
-                  <b>{p.name}</b>
-                  <small className="tnum">
-                    {mine.length} {t.open}
-                    {late > 0 && (
-                      <>
-                        {' · '}
-                        <span style={{ color: '#ff8189' }}>
-                          {late} {t.lateS}
-                        </span>
-                      </>
-                    )}
-                  </small>
-                </div>
+        <div className="sgroup">
+          <div className="slabel">
+            {t.cats}
+            <button onClick={() => setAdding(!adding)} aria-label={t.addCat} aria-expanded={adding}>
+              <Plus className="icon" weight="bold" />
+            </button>
+          </div>
+          {s.categories
+            .filter((c) => c.active)
+            .map((c) => {
+              const n = openTasks.filter((x) => x.categoryId === c.id).length
+              const late = lateTasks.filter((x) => x.categoryId === c.id).length
+              return (
+                <Link key={c.id} className="sitem" to={`/tasks?cat=${c.id}`} {...cur(isTasks && params.get('cat') === c.id)}>
+                  <span className="cdot" style={{ background: TONE[c.tone][2] }} />
+                  <span>{c.name}</span>
+                  {late ? (
+                    <span className="badge red tnum" title={`${late} ${t.lateS}`}>
+                      {late}
+                    </span>
+                  ) : (
+                    <span className="badge ghost tnum">{n}</span>
+                  )}
+                </Link>
+              )
+            })}
+          {adding && (
+            <form className="add-cat" onSubmit={addCategory}>
+              <input ref={nameRef} placeholder={t.catName} aria-label={t.catName} autoComplete="off" maxLength={60} />
+              <div className="swatches">
+                {TONES.map((k) => (
+                  <button key={k} type="button" style={{ background: TONE[k][2] }} aria-pressed={tone === k} aria-label={k} onClick={() => setTone(k)} />
+                ))}
               </div>
-            )
-          })}
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button className="sbtn primary" type="submit">
+                  {t.add}
+                </button>
+                <button className="sbtn" type="button" onClick={() => setAdding(false)}>
+                  {t.cancel}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        <div className="sgroup">
+          <div className="slabel">
+            {t.members}
+            <button onClick={() => (nav('/team'), onClose())} aria-label={t.team}>
+              <UsersThree className="icon" weight="bold" />
+            </button>
+          </div>
+          {s.people
+            .filter((p) => p.active)
+            .map((p) => {
+              const mine = openTasks.filter((x) => x.assigneeId === p.id)
+              const late = mine.filter((x) => dueState(x.due, false, today).kind === 'late').length
+              return (
+                <div className="member" key={p.id}>
+                  <Avatar id={p.id} />
+                  <div>
+                    <b>{p.name}</b>
+                    <small className="tnum">
+                      {mine.length} {t.open}
+                      {late > 0 && (
+                        <>
+                          {' · '}
+                          <span style={{ color: '#ff8189' }}>
+                            {late} {t.lateS}
+                          </span>
+                        </>
+                      )}
+                    </small>
+                  </div>
+                </div>
+              )
+            })}
+        </div>
       </div>
 
       <div className="side-foot">
-        <button className="sbtn" onClick={() => s.setLang(s.lang === 'ar' ? 'en' : 'ar')}>
-          <GlobeSimple className="icon" />
-          {t.langSwitch}
-        </button>
-        <button className="sbtn" onClick={toggleTheme} aria-label={t.theme} title={t.theme}>
-          <Moon className="icon" />
-        </button>
-        <button className="sbtn" onClick={onSignOut} aria-label={t.signOut} title={t.signOut}>
-          <SignOut className="icon flip" />
-        </button>
+        <Link className="side-me" to="/team">
+          <Avatar id={s.me.id} />
+          <div className="side-me-info">
+            <b>{s.me.name}</b>
+            <small>{s.me.role === 'admin' ? t.admin : t.member}</small>
+          </div>
+        </Link>
+        <div className="side-actions">
+          <button className="sbtn" onClick={() => s.setLang(s.lang === 'ar' ? 'en' : 'ar')}>
+            <GlobeSimple className="icon" />
+            {t.langSwitch}
+          </button>
+          <button className="sbtn" onClick={toggleTheme} aria-label={t.theme} title={t.theme}>
+            <Moon className="icon" />
+          </button>
+          <button className="sbtn" onClick={onSignOut} aria-label={t.signOut} title={t.signOut}>
+            <SignOut className="icon flip" />
+          </button>
+        </div>
       </div>
     </aside>
   )
@@ -252,12 +263,13 @@ export function Shell({ children, overlays, onSignOut }: { children: ReactNode; 
   const [side, setSide] = useState(false)
   const loc = useLocation()
   useEffect(() => setSide(false), [loc.pathname, loc.search])
-  const scrim = side || !!s.openTaskId || !!s.newTask || s.newProject
+  const scrim = side || !!s.openTaskId || !!s.newTask || s.newProject || !!s.completingTask
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      if (s.newTask) s.closeNewTask()
+      if (s.completingTask) s.closeCompleteTask()
+      else if (s.newTask) s.closeNewTask()
       else if (s.newProject) s.setNewProject(false)
       else if (s.openTaskId) s.openTask(null)
       else setSide(false)
@@ -278,7 +290,8 @@ export function Shell({ children, overlays, onSignOut }: { children: ReactNode; 
       <div
         className={`scrim ${scrim ? 'on' : ''}`}
         onClick={() => {
-          if (s.newTask) s.closeNewTask()
+          if (s.completingTask) s.closeCompleteTask()
+          else if (s.newTask) s.closeNewTask()
           else if (s.newProject) s.setNewProject(false)
           else if (side) setSide(false)
           else s.openTask(null)

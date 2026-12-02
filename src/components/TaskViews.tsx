@@ -85,11 +85,15 @@ export function useSetStatus() {
   const s = useStore()
   return async (task: Task, status: TaskStatus) => {
     if (task.status === status) return
+    if (status === 'done') {
+      s.startCompleteTask(task)
+      return undefined
+    }
     try {
       const r = await api<{ task: TaskDetail }>(`/tasks/${task.id}`, { method: 'PATCH', body: { status } })
       s.putTask(r.task)
       s.setFlash(task.id)
-      s.toast(status === 'done' ? s.t.tDone : s.t.tStatus(statusName(s.t, status)))
+      s.toast(s.t.tStatus(statusName(s.t, status)))
       return r.task
     } catch (e) {
       s.toast(s.t.errors[errCode(e)])

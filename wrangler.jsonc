@@ -20,5 +20,11 @@
       "database_id": "db1d7f1d-38a2-4ac4-b5ab-3488a2000ecc",
       "migrations_dir": "db/migrations"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "spark-board-files"
+    }
   ]
 }

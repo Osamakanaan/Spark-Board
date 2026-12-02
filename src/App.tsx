@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import type { Bootstrap } from '../shared/types'
-import { NewProjectModal, NewTaskModal } from './components/Modals'
+import { CompleteTaskModal, NewProjectModal, NewTaskModal } from './components/Modals'
 import { Shell } from './components/Shell'
 import { TaskDrawer } from './components/TaskDrawer'
 import { Spark } from './components/ui'
@@ -20,6 +20,7 @@ function Overlays() {
       <TaskDrawer />
       {s.newTask && <NewTaskModal />}
       {s.newProject && <NewProjectModal />}
+      {s.completingTask && <CompleteTaskModal />}
     </>
   )
 }

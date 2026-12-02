@@ -1,11 +1,14 @@
-import { HourglassMedium, Plus, X } from '@phosphor-icons/react'
+import { Check, File, HourglassMedium, Paperclip, Plus, Trash, X } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Priority, Project, TaskDetail } from '../../shared/types'
+import type { Attachment, Priority, Project, TaskDetail } from '../../shared/types'
 import { api, errCode } from '../lib/api'
+import { fmtSize } from '../lib/format'
 import { useStore } from '../store'
 import { DatePicker, Dropdown } from './Pickers'
 import { priorityOptions, TONE } from './ui'
+
+const MAX_FILE_BYTES = 25 * 1024 * 1024
 
 export function NewTaskModal() {
   const s = useStore()
@@ -15,7 +18,7 @@ export function NewTaskModal() {
   const [title, setTitle] = useState('')
   const [desc, setDesc] = useState('')
   const [projectId, setProjectId] = useState<string>(d.projectId ?? '-')
-  const [categoryId, setCategoryId] = useState(d.categoryId ?? s.project(d.projectId ?? null)?.categoryId ?? activeCats[0]?.id ?? '')
+  const [categoryId, setCategoryId] = useState(d.categoryId ?? activeCats[0]?.id ?? '')
   const [assigneeId, setAssigneeId] = useState(s.me.id)
   const [priority, setPriority] = useState<Priority>('normal')
   const [due, setDue] = useState<string | null>(d.due ?? null)
@@ -86,13 +89,9 @@ export function NewTaskModal() {
                 value={projectId}
                 options={[
                   { v: '-', label: t.noProject },
-                  ...s.projects.filter((p) => p.status !== 'done').map((p) => ({ v: p.id, label: p.name, sw: TONE[s.category(p.categoryId)?.tone ?? 'grey'][2] })),
+                  ...s.projects.filter((p) => p.status !== 'done').map((p) => ({ v: p.id, label: p.name })),
                 ]}
-                onChange={(v) => {
-                  setProjectId(v)
-                  const p = s.project(v)
-                  if (p) setCategoryId(p.categoryId)
-                }}
+                onChange={setProjectId}
                 label={t.project}
               />
             </div>
@@ -153,10 +152,8 @@ export function NewProjectModal() {
   const s = useStore()
   const { t, today } = s
   const nav = useNavigate()
-  const activeCats = s.categories.filter((c) => c.active)
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
-  const [categoryId, setCategoryId] = useState(activeCats[0]?.id ?? '')
   const [leadId, setLeadId] = useState(s.me.id)
   const [due, setDue] = useState<string | null>(null)
   const [errs, setErrs] = useState<{ n?: boolean; d?: boolean }>({})
@@ -173,7 +170,7 @@ export function NewProjectModal() {
     if (bad.n || bad.d) return
     setBusy(true)
     try {
-      const r = await api<{ project: Project }>(`/projects?today=${today}`, { body: { name: name.trim(), description: desc.trim(), categoryId, leadId, due } })
+      const r = await api<{ project: Project }>(`/projects?today=${today}`, { body: { name: name.trim(), description: desc.trim(), leadId, due } })
       s.putProject(r.project)
       s.setNewProject(false)
       s.toast(t.tPCreated)
@@ -216,25 +213,15 @@ export function NewProjectModal() {
               {errs.d && <span className="err">{t.pDueReq}</span>}
             </div>
             <div className="field">
-              <span className="label">{t.category}</span>
+              <span className="label">{t.lead}</span>
               <Dropdown
                 className="full"
-                value={categoryId}
-                options={activeCats.map((c) => ({ v: c.id, label: c.name, sw: TONE[c.tone][2] }))}
-                onChange={setCategoryId}
-                label={t.category}
+                value={leadId}
+                options={s.people.filter((p) => p.active).map((p) => ({ v: p.id, label: p.name, who: p.id }))}
+                onChange={setLeadId}
+                label={t.lead}
               />
             </div>
-          </div>
-          <div className="field">
-            <span className="label">{t.lead}</span>
-            <Dropdown
-              className="full"
-              value={leadId}
-              options={s.people.filter((p) => p.active).map((p) => ({ v: p.id, label: p.name, who: p.id }))}
-              onChange={setLeadId}
-              label={t.lead}
-            />
           </div>
           <div className="note">
             <HourglassMedium className="icon" />
@@ -247,6 +234,170 @@ export function NewProjectModal() {
             {t.create}
           </button>
           <button className="pillbtn line" type="button" onClick={() => s.setNewProject(false)}>
+            {t.cancel}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+export function CompleteTaskModal() {
+  const s = useStore()
+  const { t } = s
+  const task = s.completingTask!
+  const [note, setNote] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const noteRef = useRef<HTMLTextAreaElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setTimeout(() => noteRef.current?.focus(), 40)
+  }, [])
+
+  const onFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files ?? [])
+    e.target.value = ''
+    if (!picked.length) return
+    setErr('')
+    const valid: File[] = []
+    for (const f of picked) {
+      if (f.size > MAX_FILE_BYTES) {
+        setErr(t.errors.file_too_large)
+        continue
+      }
+      valid.push(f)
+    }
+    if (valid.length) setFiles((prev) => [...prev, ...valid])
+  }
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErr('')
+    setBusy(true)
+    try {
+      const remaining = [...files]
+      while (remaining.length) {
+        const file = remaining[0]
+        const fd = new FormData()
+        fd.append('file', file)
+        fd.append('kind', 'done')
+        await api<{ attachment: Attachment }>(`/tasks/${task.id}/attachments`, { body: fd })
+        remaining.shift()
+        setFiles([...remaining])
+      }
+      const trimmed = note.trim()
+      const r = await api<{ task: TaskDetail }>(`/tasks/${task.id}`, {
+        method: 'PATCH',
+        body: { status: 'done', ...(trimmed ? { doneNote: trimmed } : {}) },
+      })
+      s.putTask(r.task)
+      s.setFlash(task.id)
+      s.toast(t.tDone)
+      s.closeCompleteTask()
+    } catch (x) {
+      setErr(t.errors[errCode(x)])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const skipNote = async () => {
+    setErr('')
+    setBusy(true)
+    try {
+      const r = await api<{ task: TaskDetail }>(`/tasks/${task.id}`, {
+        method: 'PATCH',
+        body: { status: 'done' },
+      })
+      s.putTask(r.task)
+      s.setFlash(task.id)
+      s.toast(t.tDone)
+      s.closeCompleteTask()
+    } catch (x) {
+      setErr(t.errors[errCode(x)])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div
+      className="modal top"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) s.closeCompleteTask()
+      }}
+    >
+      <form className="box" onSubmit={submit} noValidate role="dialog" aria-label={t.completeTask}>
+        <div className="dh">
+          <div>
+            <h2 style={{ fontSize: 21 }}>{t.completeTask}</h2>
+            <small style={{ color: 'var(--muted)', display: 'block', marginTop: 2 }}>{task.title}</small>
+          </div>
+          <div className="grow" />
+          <button type="button" className="ibtn" disabled={busy} onClick={s.closeCompleteTask} aria-label={t.close}>
+            <X className="icon" weight="bold" />
+          </button>
+        </div>
+        <div className="bd">
+          {err && <div className="att-err">{err}</div>}
+          <div className="field">
+            <label htmlFor="c-note">{t.doneNote}</label>
+            <textarea
+              id="c-note"
+              ref={noteRef}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={t.doneNotePh}
+              maxLength={4000}
+              rows={3}
+            />
+          </div>
+          <div className="field">
+            <span className="label">{t.attachments}</span>
+            <input ref={fileRef} type="file" multiple hidden onChange={onFiles} />
+            <div>
+              <button type="button" className="pillbtn sm line" disabled={busy} onClick={() => fileRef.current?.click()}>
+                <Paperclip className="icon" />
+                {t.attachFiles}
+              </button>
+            </div>
+            {files.length > 0 && (
+              <div className="att-chips">
+                {files.map((f, idx) => (
+                  <div key={`${f.name}-${idx}`} className="att-chip">
+                    <span className="att-chip-static">
+                      <File className="icon" />
+                      <span className="att-name">{f.name}</span>
+                      <span className="att-size tnum">{fmtSize(f.size)}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="att-del"
+                      disabled={busy}
+                      onClick={() => setFiles((prev) => prev.filter((_, j) => j !== idx))}
+                      aria-label={t.removeAttachment}
+                      title={t.removeAttachment}
+                    >
+                      <Trash className="icon" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="df">
+          <button className="pillbtn accent" type="submit" disabled={busy}>
+            <Check className="icon" weight="bold" />
+            {busy ? t.uploading : t.markDone}
+          </button>
+          <button className="pillbtn line" type="button" disabled={busy} onClick={skipNote}>
+            {t.skipNote}
+          </button>
+          <button className="pillbtn line" type="button" disabled={busy} onClick={s.closeCompleteTask}>
             {t.cancel}
           </button>
         </div>

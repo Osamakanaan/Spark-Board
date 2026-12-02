@@ -30,6 +30,11 @@ type Store = {
   setBoot: (fn: (b: Bootstrap) => Bootstrap) => void
   openTaskId: string | null
   openTask: (id: string | null) => void
+  completingTask: Task | null
+  startCompleteTask: (task: Task) => void
+  closeCompleteTask: () => void
+  lastTaskDetail: { task: TaskDetail; n: number } | null
+  setPersonPhoto: (userId: string, photoUrl: string | null) => void
   newTask: NewTaskDefaults | null
   openNewTask: (d?: NewTaskDefaults) => void
   closeNewTask: () => void
@@ -47,7 +52,7 @@ export const useStore = () => {
 }
 
 const toTask = (t: TaskDetail | Task): Task => {
-  const { checklist: _c, comments: _m, moves: _v, createdBy: _b, ...rest } = t as TaskDetail
+  const { checklist: _c, comments: _m, moves: _v, attachments: _a, doneNote: _dn, createdBy: _b, ...rest } = t as TaskDetail
   return rest as Task
 }
 
@@ -59,6 +64,8 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
   const [today, setToday] = useState(() => toDay(new Date()))
   const [toastMsg, setToastMsg] = useState<{ text: string; n: number } | null>(null)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+  const [completingTask, setCompletingTask] = useState<Task | null>(null)
+  const [lastTaskDetail, setLastTaskDetail] = useState<{ task: TaskDetail; n: number } | null>(null)
   const [newTask, setNewTask] = useState<NewTaskDefaults | null>(null)
   const [newProject, setNewProject] = useState(false)
   const [flash, setFlashState] = useState<string | null>(null)
@@ -110,14 +117,24 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
     if (id) flashTimer.current = setTimeout(() => setFlashState(null), 800)
   }, [])
 
+  const detailN = useRef(0)
   const putTask = useCallback(
     (task: TaskDetail | Task) => {
+      if ('attachments' in task) setLastTaskDetail({ task, n: ++detailN.current })
       const row = toTask(task)
       setTasks((list) => (list.some((x) => x.id === row.id) ? list.map((x) => (x.id === row.id ? row : x)) : [...list, row]))
       reloadProjects().catch(() => {})
     },
     [reloadProjects],
   )
+
+  const setPersonPhoto = useCallback((userId: string, photoUrl: string | null) => {
+    setBootState((b) => ({
+      ...b,
+      me: b.me.id === userId ? { ...b.me, photoUrl } : b.me,
+      people: b.people.map((p) => (p.id === userId ? { ...p, photoUrl } : p)),
+    }))
+  }, [])
 
   const value = useMemo<Store>(() => {
     const peopleMap = new Map(boot.people.map((p) => [p.id, p]))
@@ -148,6 +165,11 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
       setBoot: (fn) => setBootState(fn),
       openTaskId,
       openTask: setOpenTaskId,
+      completingTask,
+      startCompleteTask: setCompletingTask,
+      closeCompleteTask: () => setCompletingTask(null),
+      lastTaskDetail,
+      setPersonPhoto,
       newTask,
       openNewTask: (d = {}) => setNewTask(d),
       closeNewTask: () => setNewTask(null),
@@ -156,7 +178,7 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
       flash,
       setFlash,
     }
-  }, [boot, tasks, projects, loaded, lang, t, today, toast, toastMsg, putTask, reloadProjects, openTaskId, newTask, newProject, flash, setFlash])
+  }, [boot, tasks, projects, loaded, lang, t, today, toast, toastMsg, putTask, reloadProjects, openTaskId, completingTask, lastTaskDetail, setPersonPhoto, newTask, newProject, flash, setFlash])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

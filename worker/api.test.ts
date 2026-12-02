@@ -46,16 +46,23 @@ describe('projects and tasks', () => {
   let projectId: string
   let taskId: string
 
-  it('needs a deadline for a project', async () => {
-    expect((await call(env, '/api/projects', { cookie: member, body: { name: 'EMS v1.4', categoryId: 'c-dev' } })).json.error).toBe('due_required')
-    expect((await call(env, '/api/projects', { cookie: member, body: { name: 'EMS v1.4', categoryId: 'c-dev', due: day(-10) } })).json.error).toBe('due_in_past')
-    const res = await call(env, '/api/projects', { cookie: member, body: { name: 'EMS v1.4', categoryId: 'c-dev', due: day(20) } })
+  it('needs a deadline for a project and ignores categoryId', async () => {
+    expect((await call(env, '/api/projects', { cookie: member, body: { name: 'EMS v1.4' } })).json.error).toBe('due_required')
+    expect((await call(env, '/api/projects', { cookie: member, body: { name: 'EMS v1.4', due: day(-10) } })).json.error).toBe('due_in_past')
+    const res = await call(env, '/api/projects', { cookie: member, body: { name: 'EMS v1.4', categoryId: 'non-existent', due: day(20) } })
     expect(res.status).toBe(201)
     projectId = res.json.project.id
     expect(res.json.project.leadId).toBe('u-member')
+    expect(res.json.project.categoryIds).toEqual([])
+    expect(res.json.project.categoryId).toBeUndefined()
+
+    const patchRes = await call(env, `/api/projects/${projectId}`, { cookie: member, method: 'PATCH', body: { categoryId: 'non-existent', name: 'EMS v1.5' } })
+    expect(patchRes.status).toBe(200)
+    expect(patchRes.json.project.name).toBe('EMS v1.5')
+    expect(patchRes.json.project.categoryIds).toEqual([])
   })
 
-  it('needs a title and a deadline for a task; category comes from the project', async () => {
+  it('needs a title and a deadline for a task; defaults to first active category and derives project categoryIds', async () => {
     expect((await call(env, '/api/tasks', { cookie: member, body: { title: 'x', projectId } })).json.error).toBe('due_required')
     expect((await call(env, '/api/tasks', { cookie: member, body: { due: day(3), projectId } })).json.error).toBe('title_required')
     const res = await call(env, '/api/tasks', {
@@ -68,6 +75,19 @@ describe('projects and tasks', () => {
     expect(t.categoryId).toBe('c-dev')
     expect(t.memberIds).toEqual(['u-member'])
     expect(t.checkTotal).toBe(2)
+    expect(t.doneNote).toBeNull()
+    expect(t.attachments).toEqual([])
+
+    const res2 = await call(env, '/api/tasks', {
+      cookie: member,
+      body: { title: 'Launch post', projectId, categoryId: 'c-social', due: day(4) },
+    })
+    expect(res2.status).toBe(201)
+    expect(res2.json.task.categoryId).toBe('c-social')
+
+    const proj = await call(env, `/api/projects/${projectId}`, { cookie: member })
+    expect(proj.status).toBe(200)
+    expect(proj.json.project.categoryIds.sort()).toEqual(['c-dev', 'c-social'])
   })
 
   it('never changes a deadline through a plain edit', async () => {
@@ -90,12 +110,15 @@ describe('projects and tasks', () => {
     expect(p.json.project.moves).toHaveLength(1)
   })
 
-  it('tracks status, checklist and comments', async () => {
-    let t = (await call(env, `/api/tasks/${taskId}`, { cookie: member, method: 'PATCH', body: { status: 'done' } })).json.task
+  it('tracks status, doneNote, checklist and comments', async () => {
+    let t = (await call(env, `/api/tasks/${taskId}`, { cookie: member, method: 'PATCH', body: { status: 'done', doneNote: 'Shipped PR #42' } })).json.task
     expect(t.doneAt).toBeTypeOf('number')
+    expect(t.doneNote).toBe('Shipped PR #42')
+    expect((await call(env, `/api/tasks/${taskId}`, { cookie: member })).json.task.doneNote).toBe('Shipped PR #42')
     expect((await call(env, `/api/tasks/${taskId}/move-deadline`, { cookie: member, body: { to: day(9), reason: 'r' } })).status).toBe(400)
     t = (await call(env, `/api/tasks/${taskId}`, { cookie: member, method: 'PATCH', body: { status: 'doing' } })).json.task
     expect(t.doneAt).toBeNull()
+    expect(t.doneNote).toBe('Shipped PR #42')
 
     const item = t.checklist[0].id
     t = (await call(env, `/api/checklist/${item}`, { cookie: member, method: 'PATCH', body: { done: true } })).json.task
@@ -107,7 +130,7 @@ describe('projects and tasks', () => {
   it('counts late tasks per project against the viewer’s day', async () => {
     const res = await call(env, `/api/projects?today=${day(10)}`, { cookie: member })
     const p = res.json.projects.find((x: any) => x.id === projectId)
-    expect(p).toMatchObject({ taskCount: 1, doneCount: 0, lateCount: 1, moveCount: 1 })
+    expect(p).toMatchObject({ taskCount: 2, doneCount: 0, lateCount: 2, moveCount: 1 })
     expect(p.memberIds.sort()).toEqual(['u-admin', 'u-member'])
   })
 })
@@ -134,5 +157,152 @@ describe('team and categories', () => {
     const id = boot.json.people.find((p: any) => p.email === 'lina@spark.test').id
     await call(env, `/api/people/${id}`, { cookie: admin, method: 'PATCH', body: { active: false } })
     expect((await call(env, '/api/bootstrap', { cookie: lina })).status).toBe(401)
+  })
+})
+
+describe('photos, attachments and file serving', () => {
+  it('uploads, serves, replaces and deletes user photos with permission checks', async () => {
+    const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+    const form1 = new FormData()
+    form1.append('file', new File([pngBytes], 'avatar.png', { type: 'image/png' }))
+
+    // Self upload succeeds
+    const up = await call(env, '/api/users/u-member/photo', { cookie: member, method: 'PUT', formData: form1 })
+    expect(up.status).toBe(200)
+    const firstUrl: string = up.json.photoUrl
+    expect(firstUrl).toMatch(/^\/api\/files\/photos\/u-member\//)
+    expect(up.json.person.photoUrl).toBe(firstUrl)
+
+    // Reflected in bootstrap (me and people)
+    const boot = await call(env, '/api/bootstrap', { cookie: member })
+    expect(boot.json.me.photoUrl).toBe(firstUrl)
+    expect(boot.json.people.find((p: any) => p.id === 'u-member').photoUrl).toBe(firstUrl)
+
+    // Unauthenticated file fetch is 401
+    expect((await call(env, firstUrl)).status).toBe(401)
+
+    // Authenticated file fetch serves image inline with private cache-control
+    const imgRes = await call(env, firstUrl, { cookie: member })
+    expect(imgRes.status).toBe(200)
+    expect(imgRes.headers.get('content-type')).toBe('image/png')
+    expect(imgRes.headers.get('content-disposition')).toBe('inline')
+    expect(imgRes.headers.get('cache-control')).toBe('private, max-age=3600')
+    expect(imgRes.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(imgRes.bytes).toEqual(pngBytes)
+
+    // Another non-admin member cannot upload or delete someone else's photo
+    const formOther = new FormData()
+    formOther.append('file', new File([pngBytes], 'a.png', { type: 'image/png' }))
+    expect((await call(env, '/api/users/u-admin/photo', { cookie: member, method: 'PUT', formData: formOther })).status).toBe(403)
+    expect((await call(env, '/api/users/u-admin/photo', { cookie: member, method: 'DELETE' })).status).toBe(403)
+
+    // Admin upload for another user replaces and deletes old R2 object
+    const webpBytes = new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4])
+    const form2 = new FormData()
+    form2.append('file', new File([webpBytes], 'new.webp', { type: 'image/webp' }))
+    const upAdmin = await call(env, '/api/users/u-member/photo', { cookie: admin, method: 'POST', formData: form2 })
+    expect(upAdmin.status).toBe(200)
+    const secondUrl: string = upAdmin.json.photoUrl
+    expect(secondUrl).not.toBe(firstUrl)
+    expect((await call(env, firstUrl, { cookie: admin })).status).toBe(404)
+    expect((await call(env, secondUrl, { cookie: admin })).status).toBe(200)
+
+    // Reject invalid photo type
+    const badType = new FormData()
+    badType.append('file', new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' }))
+    const badRes = await call(env, '/api/users/u-member/photo', { cookie: member, method: 'PUT', formData: badType })
+    expect(badRes.status).toBe(400)
+    expect(badRes.json.error).toBe('invalid_file_type')
+
+    // Admin deletes user photo
+    const del = await call(env, '/api/users/u-member/photo', { cookie: admin, method: 'DELETE' })
+    expect(del.status).toBe(200)
+    expect(del.json.photoUrl).toBeNull()
+    expect(del.json.person.photoUrl).toBeNull()
+    expect((await call(env, secondUrl, { cookie: admin })).status).toBe(404)
+  })
+
+  it('guards /api/files against traversal and missing keys', async () => {
+    expect((await call(env, '/api/files/photos/%2e%2e%2fsecret', { cookie: member })).status).toBe(400)
+    expect((await call(env, '/api/files/photos/..%2fsecret', { cookie: member })).status).toBe(400)
+    expect((await call(env, '/api/files/photos/%5csecret', { cookie: member })).status).toBe(400)
+    expect((await call(env, '/api/files/photos/u-member/does-not-exist', { cookie: member })).status).toBe(404)
+  })
+
+  it('uploads, lists, serves, rejects oversized and deletes task attachments', async () => {
+    const taskRes = await call(env, '/api/tasks', {
+      cookie: member,
+      body: { title: 'Attachment task', due: day(5) },
+    })
+    expect(taskRes.status).toBe(201)
+    const tId: string = taskRes.json.task.id
+
+    // Upload description attachment (non-image with non-ASCII filename)
+    const pdfForm = new FormData()
+    pdfForm.append('kind', 'description')
+    pdfForm.append('file', new File([new TextEncoder().encode('%PDF-1.4 spec')], 'تقرير (final).pdf', { type: 'application/pdf' }))
+    const upDesc = await call(env, `/api/tasks/${tId}/attachments`, { cookie: member, formData: pdfForm })
+    expect(upDesc.status).toBe(201)
+    const descAtt = upDesc.json.attachment
+    expect(descAtt).toMatchObject({
+      taskId: tId,
+      kind: 'description',
+      name: 'تقرير (final).pdf',
+      contentType: 'application/pdf',
+      uploadedBy: 'u-member',
+    })
+    expect(descAtt.url).toMatch(new RegExp(`^/api/files/attachments/${tId}/`))
+
+    // Upload done attachment
+    const doneForm = new FormData()
+    doneForm.append('kind', 'done')
+    doneForm.append('file', new File(['done proof'], 'proof.txt', { type: 'text/plain' }))
+    const upDone = await call(env, `/api/tasks/${tId}/attachments`, { cookie: admin, formData: doneForm })
+    expect(upDone.status).toBe(201)
+    const doneAtt = upDone.json.attachment
+    expect(doneAtt.kind).toBe('done')
+
+    // Appears in GET /api/tasks/:id
+    const detail = await call(env, `/api/tasks/${tId}`, { cookie: member })
+    expect(detail.status).toBe(200)
+    expect(detail.json.task.attachments).toHaveLength(2)
+
+    // Non-image served with attachment disposition + RFC 5987 filename
+    const fileRes = await call(env, descAtt.url, { cookie: admin })
+    expect(fileRes.status).toBe(200)
+    expect(fileRes.headers.get('content-type')).toBe('application/pdf')
+    expect(fileRes.headers.get('content-disposition')).toMatch(/^attachment; filename="[^"]+"; filename\*=UTF-8''/)
+    expect(fileRes.headers.get('content-disposition')).toContain(encodeURIComponent('تقرير (final).pdf').replace(/[!'()*]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase()))
+    expect(fileRes.headers.get('cache-control')).toBe('private, max-age=3600')
+
+    // Over 25 MB rejected with 413 file_too_large (fast content-length check + real >25MB File check)
+    const smallForm = new FormData()
+    smallForm.append('kind', 'description')
+    smallForm.append('file', new File(['x'], 'small.txt', { type: 'text/plain' }))
+    const clReject = await call(env, `/api/tasks/${tId}/attachments`, {
+      cookie: member,
+      formData: smallForm,
+      headers: { 'content-length': String(27 * 1024 * 1024) },
+    })
+    expect(clReject.status).toBe(413)
+    expect(clReject.json.error).toBe('file_too_large')
+
+    const bigForm = new FormData()
+    bigForm.append('kind', 'description')
+    bigForm.append('file', new File([new Uint8Array(25 * 1024 * 1024 + 1)], 'huge.bin', { type: 'application/octet-stream' }))
+    const bigReject = await call(env, `/api/tasks/${tId}/attachments`, { cookie: member, formData: bigForm })
+    expect(bigReject.status).toBe(413)
+    expect(bigReject.json.error).toBe('file_too_large')
+
+    // Delete: non-uploader non-admin gets 403
+    expect((await call(env, `/api/attachments/${doneAtt.id}`, { cookie: member, method: 'DELETE' })).status).toBe(403)
+
+    // Uploader deletes own attachment -> R2 object gone
+    expect((await call(env, `/api/attachments/${descAtt.id}`, { cookie: member, method: 'DELETE' })).status).toBe(200)
+    expect((await call(env, descAtt.url, { cookie: member })).status).toBe(404)
+
+    // Admin deletes remaining attachment
+    expect((await call(env, `/api/attachments/${doneAtt.id}`, { cookie: admin, method: 'DELETE' })).status).toBe(200)
+    expect((await call(env, doneAtt.url, { cookie: admin })).status).toBe(404)
   })
 })

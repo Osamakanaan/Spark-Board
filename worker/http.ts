@@ -1,7 +1,7 @@
 import type { Context } from 'hono'
 import type { ApiErrorCode } from '../shared/types'
 
-export const fail = (c: Context, code: ApiErrorCode, status: 400 | 401 | 403 | 404 | 409 | 423 = 400) =>
+export const fail = (c: Context, code: ApiErrorCode, status: 400 | 401 | 403 | 404 | 409 | 413 | 423 = 400) =>
   c.json({ error: code }, status)
 
 export async function readBody(c: Context): Promise<Record<string, unknown>> {

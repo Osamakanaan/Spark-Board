@@ -15,6 +15,8 @@ const SESSION_MS = 30 * 86_400_000
 const MAX_FAILS = 5
 const LOCK_MS = 15 * 60_000
 
+export const photoUrl = (key: string | null) => (key ? `/api/files/${key}` : null)
+
 export const toMe = (u: typeof users.$inferSelect): Me => ({
   id: u.id,
   email: u.email,
@@ -22,6 +24,7 @@ export const toMe = (u: typeof users.$inferSelect): Me => ({
   role: u.role,
   color: u.color,
   lang: u.lang,
+  photoUrl: photoUrl(u.photoKey),
 })
 
 /** Writes must come from this site: blocks cross-site form posts and fetches. */

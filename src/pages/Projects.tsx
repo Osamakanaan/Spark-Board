@@ -7,7 +7,7 @@ import { Dropdown } from '../components/Pickers'
 import { MenuButton } from '../components/Shell'
 import { applyFilters, Seg, Toolbar, useIsPhone, type Filters, type Mode } from '../components/TaskHead'
 import { Board, CalendarView, ListView, PhoneList } from '../components/TaskViews'
-import { Avatars, bigDue, DateChip, Moved, PROJECT_STATUS, StatusChip, Tag, TONE } from '../components/ui'
+import { Avatars, bigDue, DateChip, Moved, PROJECT_STATUS, StatusChip, Tag } from '../components/ui'
 import { api, errCode } from '../lib/api'
 import { fmtFull } from '../lib/format'
 import { useStore } from '../store'
@@ -36,6 +36,26 @@ function LateChip({ n }: { n: number }) {
       <WarningCircle className="icon" weight="fill" />
       {t.lateTasks(n)}
     </span>
+  )
+}
+
+function ProjectTags({ project, max }: { project: Project; max?: number }) {
+  const s = useStore()
+  const taskCats = [...new Set(s.tasks.filter((x) => x.projectId === project.id).map((x) => x.categoryId))]
+  const raw = taskCats.length ? taskCats : project.categoryIds
+  const order = new Map(s.categories.map((c, idx) => [c.id, idx]))
+  const sorted = [...new Set(raw)]
+    .filter((cid) => s.category(cid))
+    .sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999))
+  const shown = max && sorted.length > max ? sorted.slice(0, max) : sorted
+  const rest = sorted.length - shown.length
+  return (
+    <>
+      {shown.map((cid) => (
+        <Tag key={cid} categoryId={cid} />
+      ))}
+      {rest > 0 && <span className="tag tag-more tnum">+{rest}</span>}
+    </>
   )
 }
 
@@ -69,7 +89,7 @@ export function ProjectsPage() {
           return (
             <button key={p.id} className={`pcard a ${late ? 'late' : ''}`} style={{ '--i': k + 1 } as React.CSSProperties} onClick={() => nav(`/projects/${p.id}`)}>
               <span className="prow">
-                <Tag categoryId={p.categoryId} />
+                <ProjectTags project={p} max={3} />
                 <StatusChip status={p.status} />
               </span>
               <span>
@@ -153,7 +173,7 @@ export function ProjectPage() {
       <div className="phero">
         <section className="panel a" style={{ '--i': 1 } as React.CSSProperties}>
           <div className="tags">
-            <Tag categoryId={p.categoryId} />
+            <ProjectTags project={p} />
             <StatusChip status={p.status} />
             <Moved n={p.moves.length} />
           </div>
@@ -196,15 +216,6 @@ export function ProjectPage() {
             <div>
               {t.status}
               <Dropdown value={p.status} options={PROJECT_STATUS.map((x) => ({ v: x.id, label: t[x.key], sw: x.color }))} onChange={(v) => patch({ status: v })} label={t.status} />
-            </div>
-            <div>
-              {t.category}
-              <Dropdown
-                value={p.categoryId}
-                options={s.categories.filter((c) => c.active || c.id === p.categoryId).map((c) => ({ v: c.id, label: c.name, sw: TONE[c.tone][2] }))}
-                onChange={(v) => patch({ categoryId: v })}
-                label={t.category}
-              />
             </div>
             {p.memberIds.length > 0 && (
               <div>

@@ -56,6 +56,13 @@ export function Avatar({ id, ring }: { id: string; ring?: string }) {
   const { person } = useStore()
   const p = person(id)
   if (!p) return null
+  if (p.photoUrl) {
+    return (
+      <span className="av av-img" style={ring ? { boxShadow: `0 0 0 2.5px ${ring}` } : undefined} title={p.name}>
+        <img src={p.photoUrl} alt={p.name} />
+      </span>
+    )
+  }
   return (
     <span className="av" style={{ background: p.color, ...(ring ? { boxShadow: `0 0 0 2.5px ${ring}` } : {}) }} title={p.name}>
       {p.name.slice(0, 1)}
