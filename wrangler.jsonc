@@ -11,6 +11,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  // Custom domain on the thesparklight.com zone.
+  "routes": [{ "pattern": "board.thesparklight.com", "custom_domain": true }],
   "observability": { "enabled": true },
   // Production D1 (Eastern Europe).
   "d1_databases": [
