@@ -1,4 +1,7 @@
 /* Layout: roomy charcoal sidebar inset in a soft grey frame; flat white cards, pastel tags, one orange accent. No gradients. */
+@font-face{font-family:"Thmanyah Sans";src:url("/fonts/thmanyah-sans-Regular.woff2") format("woff2");font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:"Thmanyah Sans";src:url("/fonts/thmanyah-sans-Medium.woff2") format("woff2");font-weight:500;font-style:normal;font-display:block}
+@font-face{font-family:"Thmanyah Sans";src:url("/fonts/thmanyah-sans-Bold.woff2") format("woff2");font-weight:600 700;font-style:normal;font-display:block}
 :root{
   --bg:#e9e9ec; --frame:#f5f5f6; --card:#ffffff; --card-2:#f2f2f4; --card-3:#e9e9ed; --line:#e8e8eb; --line-2:#d8d8de;
   --fg:#141416; --fg-2:#3d3d44; --muted:#8b8b94;
