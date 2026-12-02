@@ -29,13 +29,15 @@ Demo sign-in: `osama@sparklight.test` / `spark-dev-2026` (also `lina@`, `omar@`,
 npm run check         # typecheck + tests (the API tests run against the real migrations)
 ```
 
-## Deploy (first time)
+## Deploy
 
-1. `npx wrangler d1 create spark-board` and paste the id into `wrangler.jsonc`.
-2. `npm run deploy` (build, migrate the remote D1, deploy the Worker).
-3. Create the first admin:
-   ```sh
-   npm run user:create -- "Osama" you@example.com "a long password" admin > user.sql
-   npx wrangler d1 execute DB --remote --file user.sql
-   ```
-   Add everyone else from the Team page.
+Every push to `main` runs the checks and, if they pass, migrates the production D1 and deploys the Worker (`.github/workflows/deploy.yml`). It needs two repository secrets: `CLOUDFLARE_API_TOKEN` (Workers Scripts and D1 edit) and `CLOUDFLARE_ACCOUNT_ID`.
+
+First admin on an empty database:
+
+```sh
+npm run user:create -- "Osama" you@example.com "a long password" admin > user.sql
+npx wrangler d1 execute DB --remote --file user.sql
+```
+
+Add everyone else from the Team page.

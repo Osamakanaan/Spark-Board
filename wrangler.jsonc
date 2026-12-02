@@ -12,12 +12,12 @@
     "run_worker_first": ["/api/*"]
   },
   "observability": { "enabled": true },
-  // Create once with `npx wrangler d1 create spark-board` and paste the id here.
+  // Production D1 (Eastern Europe).
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "spark-board",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "db1d7f1d-38a2-4ac4-b5ab-3488a2000ecc",
       "migrations_dir": "db/migrations"
     }
   ]
