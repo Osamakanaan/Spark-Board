@@ -1,0 +1,218 @@
+import { Plus } from '@phosphor-icons/react'
+import { useState } from 'react'
+import { dueState } from '../../shared/dates'
+import type { Me, Person, Role } from '../../shared/types'
+import { Dropdown } from '../components/Pickers'
+import { MenuButton } from '../components/Shell'
+import { Avatar } from '../components/ui'
+import { api, errCode } from '../lib/api'
+import { useStore } from '../store'
+
+const COLORS = ['#ff7a1a', '#4f7df0', '#e2508f', '#22b07a', '#8a63f0', '#1fa7b8', '#e8b400', '#5b5b66']
+
+function AddPerson({ onDone }: { onDone: () => void }) {
+  const s = useStore()
+  const { t } = s
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'member' as Role, color: COLORS[1] })
+  const [err, setErr] = useState('')
+  const set = (p: Partial<typeof form>) => setForm((f) => ({ ...f, ...p }))
+  return (
+    <form
+      className="panel a"
+      style={{ maxWidth: 820 }}
+      onSubmit={async (e) => {
+        e.preventDefault()
+        setErr('')
+        try {
+          const r = await api<{ person: Person }>('/people', { body: { ...form, lang: s.lang } })
+          s.setBoot((b) => ({ ...b, people: [...b.people, r.person].sort((a, b) => a.name.localeCompare(b.name)) }))
+          s.toast(t.tSaved)
+          onDone()
+        } catch (x) {
+          setErr(t.errors[errCode(x)])
+        }
+      }}
+    >
+      <div className="panel-h">
+        <h2>{t.addPerson}</h2>
+      </div>
+      {err && <div className="field bad"><span className="err">{err}</span></div>}
+      <div className="g2">
+        <div className="field">
+          <label htmlFor="pp-name">{t.name}</label>
+          <input id="pp-name" value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} autoComplete="off" />
+        </div>
+        <div className="field">
+          <label htmlFor="pp-email">{t.email}</label>
+          <input id="pp-email" type="email" dir="ltr" value={form.email} onChange={(e) => set({ email: e.target.value })} autoComplete="off" />
+        </div>
+      </div>
+      <div className="g2">
+        <div className="field">
+          <label htmlFor="pp-pw">{t.startPw}</label>
+          <input id="pp-pw" dir="ltr" value={form.password} onChange={(e) => set({ password: e.target.value })} autoComplete="new-password" />
+          <span className="note">{t.startPwNote}</span>
+        </div>
+        <div className="field">
+          <span className="label">{t.role}</span>
+          <Dropdown
+            className="full"
+            value={form.role}
+            options={[
+              { v: 'member', label: t.member },
+              { v: 'admin', label: t.admin },
+            ]}
+            onChange={(v) => set({ role: v })}
+            label={t.role}
+          />
+        </div>
+      </div>
+      <div className="field">
+        <span className="label">{t.color}</span>
+        <div className="colors">
+          {COLORS.map((c) => (
+            <button key={c} type="button" style={{ background: c }} aria-pressed={form.color === c} aria-label={c} onClick={() => set({ color: c })} />
+          ))}
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="pillbtn accent sm" type="submit">
+          <Plus className="icon" weight="bold" />
+          {t.add}
+        </button>
+        <button className="pillbtn line sm" type="button" onClick={onDone}>
+          {t.cancel}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function MyAccount() {
+  const s = useStore()
+  const { t } = s
+  const [cur, setCur] = useState('')
+  const [next, setNext] = useState('')
+  const [err, setErr] = useState('')
+  return (
+    <form
+      className="panel a"
+      style={{ maxWidth: 820 }}
+      onSubmit={async (e) => {
+        e.preventDefault()
+        setErr('')
+        try {
+          await api<{ me: Me }>('/me', { method: 'PATCH', body: { currentPassword: cur, newPassword: next } })
+          setCur('')
+          setNext('')
+          s.toast(t.tSaved)
+        } catch (x) {
+          setErr(t.errors[errCode(x)])
+        }
+      }}
+    >
+      <div className="panel-h">
+        <h2>{t.myAccount}</h2>
+      </div>
+      {err && <div className="field bad"><span className="err">{err}</span></div>}
+      <div className="g2">
+        <div className="field">
+          <label htmlFor="cur-pw">{t.curPw}</label>
+          <input id="cur-pw" type="password" dir="ltr" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
+        </div>
+        <div className="field">
+          <label htmlFor="new-pw">{t.newPw}</label>
+          <input id="new-pw" type="password" dir="ltr" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
+        </div>
+      </div>
+      <div>
+        <button className="pillbtn dark sm" type="submit" disabled={!cur || !next}>
+          {t.changePw}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+export default function Team() {
+  const s = useStore()
+  const { t, today } = s
+  const [adding, setAdding] = useState(false)
+  const admin = s.me.role === 'admin'
+
+  const change = async (p: Person, body: Partial<Pick<Person, 'role' | 'active'>>) => {
+    try {
+      const r = await api<{ person: Person }>(`/people/${p.id}`, { method: 'PATCH', body })
+      s.setBoot((b) => ({ ...b, people: b.people.map((x) => (x.id === p.id ? r.person : x)) }))
+    } catch (e) {
+      s.toast(t.errors[errCode(e)])
+    }
+  }
+
+  return (
+    <div className="enter" style={{ display: 'contents' }}>
+      <div className="head a" style={{ '--i': 0 } as React.CSSProperties}>
+        <MenuButton />
+        <h1>{t.team}</h1>
+        <div className="grow" />
+        {admin && !adding && (
+          <button className="pillbtn accent" onClick={() => setAdding(true)}>
+            <Plus className="icon" weight="bold" />
+            {t.addPerson}
+          </button>
+        )}
+      </div>
+      {adding && <AddPerson onDone={() => setAdding(false)} />}
+      <section className="panel a" style={{ '--i': 1, maxWidth: 820 } as React.CSSProperties}>
+        <div className="people">
+          {s.people.map((p) => {
+            const open = s.tasks.filter((x) => x.status !== 'done' && x.assigneeId === p.id)
+            const late = open.filter((x) => dueState(x.due, false, today).kind === 'late').length
+            const self = p.id === s.me.id
+            return (
+              <div key={p.id} className={`prow2 ${p.active ? '' : 'off'}`}>
+                <Avatar id={p.id} ring="var(--card-2)" />
+                <span style={{ minWidth: 0 }}>
+                  <b>
+                    {p.name}
+                    {self && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> · {t.you}</span>}
+                  </b>
+                  <small dir="ltr" style={{ textAlign: 'start' }}>
+                    {p.email}
+                  </small>
+                  <small className="tnum">
+                    {t.openTasks(open.length)}
+                    {late > 0 && <span style={{ color: 'var(--late)' }}> · {t.lateTasks(late)}</span>}
+                  </small>
+                </span>
+                <span className="role">
+                  {admin && !self ? (
+                    <Dropdown
+                      value={p.role}
+                      options={[
+                        { v: 'member', label: t.member },
+                        { v: 'admin', label: t.admin },
+                      ]}
+                      onChange={(v) => change(p, { role: v })}
+                      label={t.role}
+                    />
+                  ) : (
+                    <span className="stchip">{p.role === 'admin' ? t.admin : t.member}</span>
+                  )}
+                </span>
+                {admin && !self ? (
+                  <button className="pillbtn sm line" onClick={() => change(p, { active: !p.active })}>
+                    {p.active ? t.turnOff : t.turnOn}
+                  </button>
+                ) : (
+                  <span className="stchip">{p.active ? t.active : t.off}</span>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+      <MyAccount />
+    </div>
+  )
+}

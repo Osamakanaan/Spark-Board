@@ -1,0 +1,399 @@
+import { and, asc, desc, eq } from 'drizzle-orm'
+import { Hono, type Context } from 'hono'
+import {
+  categories,
+  checklistItems,
+  comments,
+  deadlineMoves,
+  PRIORITIES,
+  PROJECT_STATUSES,
+  projects,
+  TASK_STATUSES,
+  taskMembers,
+  tasks,
+  users,
+} from '../../db/schema'
+import { earliestAllowedDay, isDay, toDay } from '../../shared/dates'
+import type { Move, Project, ProjectDetail, Task, TaskDetail } from '../../shared/types'
+import type { AppEnv } from '../auth'
+import { getDb, newId, type Db } from '../db'
+import { fail, oneOf, readBody, str } from '../http'
+
+export const workRoutes = new Hono<AppEnv>()
+
+/** The viewer's calendar day (sent by the app); falls back to the server's UTC day. */
+const viewerToday = (c: Context) => {
+  const q = c.req.query('today')
+  return isDay(q) ? q : toDay(new Date())
+}
+
+/** A new deadline must be a real day, not clearly in the past. */
+function dueProblem(due: unknown): 'due_required' | 'due_in_past' | null {
+  if (!isDay(due)) return 'due_required'
+  if (due < earliestAllowedDay(Date.now())) return 'due_in_past'
+  return null
+}
+
+const toMove = (m: typeof deadlineMoves.$inferSelect): Move => ({
+  id: m.id,
+  fromDate: m.fromDate,
+  toDate: m.toDate,
+  reason: m.reason,
+  userId: m.userId,
+  createdAt: m.createdAt,
+})
+
+async function exists(db: Db, table: typeof users | typeof categories | typeof projects, id: unknown) {
+  if (typeof id !== 'string' || !id) return false
+  return !!(await db.select({ id: table.id }).from(table).where(eq(table.id, id)).get())
+}
+
+// ---------------------------------------------------------------- tasks
+
+/** Every task with its counts. The team is small, so whole tables are read and grouped here. */
+async function listTasks(db: Db, only?: { projectId?: string; id?: string }): Promise<Task[]> {
+  let rows = await db.select().from(tasks).orderBy(asc(tasks.due), asc(tasks.createdAt)).all()
+  if (only?.projectId) rows = rows.filter((t) => t.projectId === only.projectId)
+  if (only?.id) rows = rows.filter((t) => t.id === only.id)
+  if (!rows.length) return []
+  const [members, moves, notes, checks] = await Promise.all([
+    db.select().from(taskMembers).all(),
+    db.select({ taskId: deadlineMoves.taskId }).from(deadlineMoves).all(),
+    db.select({ taskId: comments.taskId }).from(comments).all(),
+    db.select({ taskId: checklistItems.taskId, done: checklistItems.done }).from(checklistItems).all(),
+  ])
+  const count = <T extends { taskId: string | null }>(list: T[], pred: (x: T) => boolean = () => true) => {
+    const m = new Map<string, number>()
+    for (const x of list) if (x.taskId && pred(x)) m.set(x.taskId, (m.get(x.taskId) ?? 0) + 1)
+    return m
+  }
+  const moveN = count(moves), noteN = count(notes), checkN = count(checks), checkDone = count(checks, (x) => x.done)
+  const memberMap = new Map<string, string[]>()
+  for (const m of members) memberMap.set(m.taskId, [...(memberMap.get(m.taskId) ?? []), m.userId])
+  return rows.map((t) => ({
+    id: t.id,
+    projectId: t.projectId,
+    categoryId: t.categoryId,
+    title: t.title,
+    description: t.description,
+    status: t.status,
+    priority: t.priority,
+    assigneeId: t.assigneeId,
+    memberIds: (memberMap.get(t.id) ?? []).filter((u) => u !== t.assigneeId),
+    due: t.due,
+    createdAt: t.createdAt,
+    doneAt: t.doneAt,
+    moveCount: moveN.get(t.id) ?? 0,
+    commentCount: noteN.get(t.id) ?? 0,
+    checkDone: checkDone.get(t.id) ?? 0,
+    checkTotal: checkN.get(t.id) ?? 0,
+  }))
+}
+
+async function taskDetail(db: Db, id: string): Promise<TaskDetail | null> {
+  const [task] = await listTasks(db, { id })
+  if (!task) return null
+  const [row, checklist, notes, moves] = await Promise.all([
+    db.select({ createdBy: tasks.createdBy }).from(tasks).where(eq(tasks.id, id)).get(),
+    db.select().from(checklistItems).where(eq(checklistItems.taskId, id)).orderBy(asc(checklistItems.position)).all(),
+    db.select().from(comments).where(eq(comments.taskId, id)).orderBy(asc(comments.createdAt)).all(),
+    db.select().from(deadlineMoves).where(eq(deadlineMoves.taskId, id)).orderBy(asc(deadlineMoves.createdAt)).all(),
+  ])
+  return {
+    ...task,
+    createdBy: row!.createdBy,
+    checklist: checklist.map((x) => ({ id: x.id, text: x.text, done: x.done, position: x.position })),
+    comments: notes.map((x) => ({ id: x.id, userId: x.userId, body: x.body, createdAt: x.createdAt })),
+    moves: moves.map(toMove),
+  }
+}
+
+async function setMembers(db: Db, taskId: string, ids: unknown, assigneeId: string) {
+  if (!Array.isArray(ids)) return
+  const valid = (await db.select({ id: users.id }).from(users).all()).map((u) => u.id)
+  const want = [...new Set(ids.filter((x): x is string => typeof x === 'string' && valid.includes(x) && x !== assigneeId))].slice(0, 20)
+  await db.delete(taskMembers).where(eq(taskMembers.taskId, taskId))
+  if (want.length) await db.insert(taskMembers).values(want.map((userId) => ({ taskId, userId })))
+}
+
+workRoutes.get('/tasks', async (c) => {
+  const projectId = c.req.query('projectId') || undefined
+  return c.json({ tasks: await listTasks(getDb(c.env.DB), { projectId }) })
+})
+
+workRoutes.post('/tasks', async (c) => {
+  const input = await readBody(c)
+  const db = getDb(c.env.DB)
+  const me = c.get('me')
+  const title = str(input.title, 200)
+  if (!title) return fail(c, 'title_required')
+  const dueErr = dueProblem(input.due)
+  if (dueErr) return fail(c, dueErr)
+
+  let categoryId = typeof input.categoryId === 'string' ? input.categoryId : ''
+  let projectId: string | null = null
+  if (input.projectId) {
+    const project = typeof input.projectId === 'string' ? await db.select().from(projects).where(eq(projects.id, input.projectId)).get() : undefined
+    if (!project) return fail(c, 'bad_request')
+    projectId = project.id
+    if (!categoryId) categoryId = project.categoryId
+  }
+  if (!(await exists(db, categories, categoryId))) return fail(c, 'bad_request')
+  const assigneeId = typeof input.assigneeId === 'string' && input.assigneeId ? input.assigneeId : me.id
+  if (!(await exists(db, users, assigneeId))) return fail(c, 'bad_request')
+
+  const id = newId()
+  await db.insert(tasks).values({
+    id,
+    projectId,
+    categoryId,
+    title,
+    description: str(input.description, 5000),
+    priority: oneOf(input.priority, PRIORITIES) ?? 'normal',
+    status: oneOf(input.status, TASK_STATUSES) ?? 'todo',
+    assigneeId,
+    due: input.due as string,
+    createdBy: me.id,
+  })
+  await setMembers(db, id, input.memberIds, assigneeId)
+  if (Array.isArray(input.checklist)) {
+    const items = input.checklist.map((x) => str(x, 300)).filter(Boolean).slice(0, 50)
+    if (items.length) await db.insert(checklistItems).values(items.map((text, position) => ({ id: newId(), taskId: id, text, position })))
+  }
+  return c.json({ task: await taskDetail(db, id) }, 201)
+})
+
+workRoutes.get('/tasks/:id', async (c) => {
+  const task = await taskDetail(getDb(c.env.DB), c.req.param('id'))
+  return task ? c.json({ task }) : fail(c, 'not_found', 404)
+})
+
+/** Edit anything except the deadline, which only moves through /move-deadline. */
+workRoutes.patch('/tasks/:id', async (c) => {
+  const id = c.req.param('id')
+  const input = await readBody(c)
+  const db = getDb(c.env.DB)
+  const task = await db.select().from(tasks).where(eq(tasks.id, id)).get()
+  if (!task) return fail(c, 'not_found', 404)
+  if ('due' in input) return fail(c, 'reason_required')
+
+  const set: Partial<typeof tasks.$inferInsert> = {}
+  if (input.title !== undefined) {
+    const title = str(input.title, 200)
+    if (!title) return fail(c, 'title_required')
+    set.title = title
+  }
+  if (input.description !== undefined) set.description = str(input.description, 5000)
+  const status = oneOf(input.status, TASK_STATUSES)
+  if (status && status !== task.status) {
+    set.status = status
+    set.doneAt = status === 'done' ? Date.now() : null
+  }
+  const priority = oneOf(input.priority, PRIORITIES)
+  if (priority) set.priority = priority
+  if (input.assigneeId !== undefined) {
+    if (!(await exists(db, users, input.assigneeId))) return fail(c, 'bad_request')
+    set.assigneeId = input.assigneeId as string
+  }
+  if (input.categoryId !== undefined) {
+    if (!(await exists(db, categories, input.categoryId))) return fail(c, 'bad_request')
+    set.categoryId = input.categoryId as string
+  }
+  if (input.projectId !== undefined) {
+    if (input.projectId !== null && !(await exists(db, projects, input.projectId))) return fail(c, 'bad_request')
+    set.projectId = input.projectId as string | null
+  }
+  if (Object.keys(set).length) await db.update(tasks).set(set).where(eq(tasks.id, id))
+  const assignee = set.assigneeId ?? task.assigneeId
+  if (input.memberIds !== undefined) await setMembers(db, id, input.memberIds, assignee)
+  else if (set.assigneeId) {
+    // The new assignee is no longer a helper on their own task.
+    await db.delete(taskMembers).where(and(eq(taskMembers.taskId, id), eq(taskMembers.userId, set.assigneeId)))
+  }
+  return c.json({ task: await taskDetail(db, id) })
+})
+
+workRoutes.post('/tasks/:id/move-deadline', async (c) => {
+  const id = c.req.param('id')
+  const input = await readBody(c)
+  const db = getDb(c.env.DB)
+  const task = await db.select().from(tasks).where(eq(tasks.id, id)).get()
+  if (!task) return fail(c, 'not_found', 404)
+  if (task.status === 'done') return fail(c, 'bad_request')
+  const reason = str(input.reason, 500)
+  if (!reason) return fail(c, 'reason_required')
+  const err = dueProblem(input.to)
+  if (err) return fail(c, err)
+  const to = input.to as string
+  if (to <= task.due) return fail(c, 'date_not_later')
+  await db.batch([
+    db.insert(deadlineMoves).values({ id: newId(), taskId: id, fromDate: task.due, toDate: to, reason, userId: c.get('me').id }),
+    db.update(tasks).set({ due: to }).where(eq(tasks.id, id)),
+  ])
+  return c.json({ task: await taskDetail(db, id) })
+})
+
+workRoutes.post('/tasks/:id/checklist', async (c) => {
+  const id = c.req.param('id')
+  const text = str((await readBody(c)).text, 300)
+  if (!text) return fail(c, 'title_required')
+  const db = getDb(c.env.DB)
+  if (!(await db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, id)).get())) return fail(c, 'not_found', 404)
+  const position = (await db.select({ id: checklistItems.id }).from(checklistItems).where(eq(checklistItems.taskId, id)).all()).length
+  await db.insert(checklistItems).values({ id: newId(), taskId: id, text, position })
+  return c.json({ task: await taskDetail(db, id) }, 201)
+})
+
+workRoutes.patch('/checklist/:id', async (c) => {
+  const id = c.req.param('id')
+  const input = await readBody(c)
+  const db = getDb(c.env.DB)
+  const item = await db.select().from(checklistItems).where(eq(checklistItems.id, id)).get()
+  if (!item) return fail(c, 'not_found', 404)
+  const set: Partial<typeof checklistItems.$inferInsert> = {}
+  if (typeof input.done === 'boolean') set.done = input.done
+  if (input.text !== undefined) {
+    const text = str(input.text, 300)
+    if (!text) return fail(c, 'title_required')
+    set.text = text
+  }
+  if (Object.keys(set).length) await db.update(checklistItems).set(set).where(eq(checklistItems.id, id))
+  return c.json({ task: await taskDetail(db, item.taskId) })
+})
+
+workRoutes.delete('/checklist/:id', async (c) => {
+  const db = getDb(c.env.DB)
+  const item = await db.select().from(checklistItems).where(eq(checklistItems.id, c.req.param('id'))).get()
+  if (!item) return fail(c, 'not_found', 404)
+  await db.delete(checklistItems).where(eq(checklistItems.id, item.id))
+  return c.json({ task: await taskDetail(db, item.taskId) })
+})
+
+workRoutes.post('/tasks/:id/comments', async (c) => {
+  const id = c.req.param('id')
+  const text = str((await readBody(c)).body, 4000)
+  if (!text) return fail(c, 'bad_request')
+  const db = getDb(c.env.DB)
+  if (!(await db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, id)).get())) return fail(c, 'not_found', 404)
+  await db.insert(comments).values({ id: newId(), taskId: id, userId: c.get('me').id, body: text })
+  return c.json({ task: await taskDetail(db, id) }, 201)
+})
+
+// ---------------------------------------------------------------- projects
+
+async function listProjects(db: Db, today: string, onlyId?: string): Promise<Project[]> {
+  let rows = await db.select().from(projects).orderBy(asc(projects.due)).all()
+  if (onlyId) rows = rows.filter((p) => p.id === onlyId)
+  if (!rows.length) return []
+  const [all, moves] = await Promise.all([
+    db.select({ projectId: tasks.projectId, status: tasks.status, due: tasks.due, assigneeId: tasks.assigneeId }).from(tasks).all(),
+    db.select({ projectId: deadlineMoves.projectId }).from(deadlineMoves).all(),
+  ])
+  return rows.map((p) => {
+    const mine = all.filter((t) => t.projectId === p.id)
+    return {
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      categoryId: p.categoryId,
+      leadId: p.leadId,
+      due: p.due,
+      status: p.status,
+      createdAt: p.createdAt,
+      doneAt: p.doneAt,
+      taskCount: mine.length,
+      doneCount: mine.filter((t) => t.status === 'done').length,
+      lateCount: mine.filter((t) => t.status !== 'done' && t.due < today).length,
+      moveCount: moves.filter((m) => m.projectId === p.id).length,
+      memberIds: [...new Set([p.leadId, ...mine.map((t) => t.assigneeId)])],
+    }
+  })
+}
+
+async function projectDetail(db: Db, id: string, today: string): Promise<ProjectDetail | null> {
+  const [project] = await listProjects(db, today, id)
+  if (!project) return null
+  const moves = await db.select().from(deadlineMoves).where(eq(deadlineMoves.projectId, id)).orderBy(desc(deadlineMoves.createdAt)).all()
+  return { ...project, moves: moves.map(toMove) }
+}
+
+workRoutes.get('/projects', async (c) => c.json({ projects: await listProjects(getDb(c.env.DB), viewerToday(c)) }))
+
+workRoutes.post('/projects', async (c) => {
+  const input = await readBody(c)
+  const db = getDb(c.env.DB)
+  const name = str(input.name, 120)
+  if (!name) return fail(c, 'name_required')
+  const dueErr = dueProblem(input.due)
+  if (dueErr) return fail(c, dueErr)
+  if (!(await exists(db, categories, input.categoryId))) return fail(c, 'bad_request')
+  const leadId = typeof input.leadId === 'string' && input.leadId ? input.leadId : c.get('me').id
+  if (!(await exists(db, users, leadId))) return fail(c, 'bad_request')
+  const id = newId()
+  await db.insert(projects).values({
+    id,
+    name,
+    description: str(input.description, 5000),
+    categoryId: input.categoryId as string,
+    leadId,
+    due: input.due as string,
+    createdBy: c.get('me').id,
+  })
+  return c.json({ project: await projectDetail(db, id, viewerToday(c)) }, 201)
+})
+
+workRoutes.get('/projects/:id', async (c) => {
+  const project = await projectDetail(getDb(c.env.DB), c.req.param('id'), viewerToday(c))
+  return project ? c.json({ project }) : fail(c, 'not_found', 404)
+})
+
+workRoutes.patch('/projects/:id', async (c) => {
+  const id = c.req.param('id')
+  const input = await readBody(c)
+  const db = getDb(c.env.DB)
+  const project = await db.select().from(projects).where(eq(projects.id, id)).get()
+  if (!project) return fail(c, 'not_found', 404)
+  if ('due' in input) return fail(c, 'reason_required')
+  const set: Partial<typeof projects.$inferInsert> = {}
+  if (input.name !== undefined) {
+    const name = str(input.name, 120)
+    if (!name) return fail(c, 'name_required')
+    set.name = name
+  }
+  if (input.description !== undefined) set.description = str(input.description, 5000)
+  if (input.categoryId !== undefined) {
+    if (!(await exists(db, categories, input.categoryId))) return fail(c, 'bad_request')
+    set.categoryId = input.categoryId as string
+  }
+  if (input.leadId !== undefined) {
+    if (!(await exists(db, users, input.leadId))) return fail(c, 'bad_request')
+    set.leadId = input.leadId as string
+  }
+  const status = oneOf(input.status, PROJECT_STATUSES)
+  if (status && status !== project.status) {
+    set.status = status
+    set.doneAt = status === 'done' ? Date.now() : null
+  }
+  if (Object.keys(set).length) await db.update(projects).set(set).where(eq(projects.id, id))
+  return c.json({ project: await projectDetail(db, id, viewerToday(c)) })
+})
+
+workRoutes.post('/projects/:id/move-deadline', async (c) => {
+  const id = c.req.param('id')
+  const input = await readBody(c)
+  const db = getDb(c.env.DB)
+  const project = await db.select().from(projects).where(eq(projects.id, id)).get()
+  if (!project) return fail(c, 'not_found', 404)
+  if (project.status === 'done') return fail(c, 'bad_request')
+  const reason = str(input.reason, 500)
+  if (!reason) return fail(c, 'reason_required')
+  const err = dueProblem(input.to)
+  if (err) return fail(c, err)
+  const to = input.to as string
+  if (to <= project.due) return fail(c, 'date_not_later')
+  await db.batch([
+    db.insert(deadlineMoves).values({ id: newId(), projectId: id, fromDate: project.due, toDate: to, reason, userId: c.get('me').id }),
+    db.update(projects).set({ due: to }).where(eq(projects.id, id)),
+  ])
+  return c.json({ project: await projectDetail(db, id, viewerToday(c)) })
+})

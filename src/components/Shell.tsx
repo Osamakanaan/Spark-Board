@@ -1,0 +1,291 @@
+import {
+  CalendarDots,
+  FolderSimple,
+  GlobeSimple,
+  House,
+  List,
+  Moon,
+  Plus,
+  SealCheck,
+  SignOut,
+  SquaresFour,
+  UsersThree,
+} from '@phosphor-icons/react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { dueState } from '../../shared/dates'
+import { TONES, type Category, type Tone } from '../../shared/types'
+import { api, errCode } from '../lib/api'
+import { useStore } from '../store'
+import { Avatar, Spark, TONE } from './ui'
+
+const MenuCtx = createContext<() => void>(() => {})
+
+export function MenuButton() {
+  const open = useContext(MenuCtx)
+  const { t } = useStore()
+  return (
+    <button className="pillbtn menu-btn" onClick={open} aria-label={t.menu}>
+      <List className="icon" />
+    </button>
+  )
+}
+
+export function toggleTheme() {
+  const r = document.documentElement
+  const cur = r.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  r.dataset.theme = cur === 'dark' ? 'light' : 'dark'
+  try {
+    localStorage.setItem('sb-theme', r.dataset.theme)
+  } catch {}
+}
+
+function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => void; onSignOut: () => void }) {
+  const s = useStore()
+  const { t, tasks, today } = s
+  const loc = useLocation()
+  const params = new URLSearchParams(loc.search)
+  const openTasks = tasks.filter((x) => x.status !== 'done')
+  const lateTasks = openTasks.filter((x) => dueState(x.due, false, today).kind === 'late')
+  const [adding, setAdding] = useState(false)
+  const [tone, setTone] = useState<Tone>('violet')
+  const nameRef = useRef<HTMLInputElement>(null)
+  const nav = useNavigate()
+
+  useEffect(() => {
+    if (adding) setTimeout(() => nameRef.current?.focus(), 0)
+  }, [adding])
+
+  const path = loc.pathname
+  const isTasks = path === '/tasks'
+  const cur = (on: boolean) => ({ 'aria-current': on ? ('true' as const) : undefined })
+
+  const addCategory = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const name = nameRef.current?.value.trim()
+    if (!name) return
+    try {
+      const r = await api<{ category: Category }>('/categories', { body: { name, tone } })
+      s.setBoot((b) => ({ ...b, categories: [...b.categories, r.category] }))
+      setAdding(false)
+      s.toast(t.tCat)
+      nav(`/tasks?cat=${r.category.id}`)
+      onClose()
+    } catch (err) {
+      s.toast(t.errors[errCode(err)])
+    }
+  }
+
+  const activeProjects = s.projects.filter((p) => p.status === 'active').sort((a, b) => a.due.localeCompare(b.due))
+
+  return (
+    <aside className={`side ${open ? 'on' : ''}`} onClick={(e) => (e.target as HTMLElement).closest('a') && onClose()}>
+      <div className="brand">
+        <Spark />
+        <span>{t.brand}</span>
+      </div>
+      <div className="sgroup">
+        <div className="slabel">{t.menu}</div>
+        <Link className="sitem" to="/" {...cur(path === '/')}>
+          <House className="icon" weight="fill" />
+          <span>{t.overview}</span>
+          {lateTasks.length > 0 && <span className="badge red tnum">{lateTasks.length}</span>}
+        </Link>
+        <Link className="sitem" to="/tasks" {...cur(isTasks && !params.get('cat') && params.get('view') !== 'cal')}>
+          <SquaresFour className="icon" weight="fill" />
+          <span>{t.board}</span>
+          <span className="badge tnum">{openTasks.length}</span>
+        </Link>
+        <Link className="sitem" to="/projects" {...cur(path.startsWith('/projects'))}>
+          <FolderSimple className="icon" weight="fill" />
+          <span>{t.projects}</span>
+          <span className="badge ghost tnum">{activeProjects.length}</span>
+        </Link>
+        <Link className="sitem" to="/tasks?view=cal" {...cur(isTasks && params.get('view') === 'cal' && !params.get('cat'))}>
+          <CalendarDots className="icon" weight="fill" />
+          <span>{t.calendar}</span>
+        </Link>
+      </div>
+
+      <div className="sgroup">
+        <div className="slabel">
+          {t.cats}
+          <button onClick={() => setAdding(!adding)} aria-label={t.addCat} aria-expanded={adding}>
+            <Plus className="icon" weight="bold" />
+          </button>
+        </div>
+        {s.categories
+          .filter((c) => c.active)
+          .map((c) => {
+            const n = openTasks.filter((x) => x.categoryId === c.id).length
+            const late = lateTasks.filter((x) => x.categoryId === c.id).length
+            return (
+              <Link key={c.id} className="sitem" to={`/tasks?cat=${c.id}`} {...cur(isTasks && params.get('cat') === c.id)}>
+                <span className="cdot" style={{ background: TONE[c.tone][2] }} />
+                <span>{c.name}</span>
+                {late ? (
+                  <span className="badge red tnum" title={`${late} ${t.lateS}`}>
+                    {late}
+                  </span>
+                ) : (
+                  <span className="badge ghost tnum">{n}</span>
+                )}
+              </Link>
+            )
+          })}
+        {adding && (
+          <form className="add-cat" onSubmit={addCategory}>
+            <input ref={nameRef} placeholder={t.catName} aria-label={t.catName} autoComplete="off" maxLength={60} />
+            <div className="swatches">
+              {TONES.map((k) => (
+                <button key={k} type="button" style={{ background: TONE[k][2] }} aria-pressed={tone === k} aria-label={k} onClick={() => setTone(k)} />
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button className="sbtn primary" type="submit">
+                {t.add}
+              </button>
+              <button className="sbtn" type="button" onClick={() => setAdding(false)}>
+                {t.cancel}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      <div className="sgroup">
+        <div className="slabel">
+          {t.members}
+          <button onClick={() => (nav('/team'), onClose())} aria-label={t.team}>
+            <UsersThree className="icon" weight="bold" />
+          </button>
+        </div>
+        {s.people
+          .filter((p) => p.active)
+          .map((p) => {
+            const mine = openTasks.filter((x) => x.assigneeId === p.id)
+            const late = mine.filter((x) => dueState(x.due, false, today).kind === 'late').length
+            return (
+              <div className="member" key={p.id}>
+                <Avatar id={p.id} />
+                <div>
+                  <b>{p.name}</b>
+                  <small className="tnum">
+                    {mine.length} {t.open}
+                    {late > 0 && (
+                      <>
+                        {' · '}
+                        <span style={{ color: '#ff8189' }}>
+                          {late} {t.lateS}
+                        </span>
+                      </>
+                    )}
+                  </small>
+                </div>
+              </div>
+            )
+          })}
+      </div>
+
+      <div className="side-foot">
+        <button className="sbtn" onClick={() => s.setLang(s.lang === 'ar' ? 'en' : 'ar')}>
+          <GlobeSimple className="icon" />
+          {t.langSwitch}
+        </button>
+        <button className="sbtn" onClick={toggleTheme} aria-label={t.theme} title={t.theme}>
+          <Moon className="icon" />
+        </button>
+        <button className="sbtn" onClick={onSignOut} aria-label={t.signOut} title={t.signOut}>
+          <SignOut className="icon flip" />
+        </button>
+      </div>
+    </aside>
+  )
+}
+
+function BottomNav() {
+  const { t, openNewTask } = useStore()
+  const loc = useLocation()
+  const nav = useNavigate()
+  const p = loc.pathname
+  const item = (to: string, on: boolean, Icon: typeof House, label: string) => (
+    <button onClick={() => nav(to)} aria-current={on ? 'true' : undefined} aria-label={label}>
+      <Icon className="icon" weight="fill" />
+      <span>{label}</span>
+    </button>
+  )
+  return (
+    <nav className="bnav">
+      {item('/', p === '/', House, t.overview)}
+      {item('/tasks', p === '/tasks', SquaresFour, t.board)}
+      {item('/projects', p.startsWith('/projects'), FolderSimple, t.projects)}
+      <button className="plus" onClick={() => openNewTask()} aria-label={t.newTask}>
+        <Plus className="icon" weight="bold" />
+      </button>
+    </nav>
+  )
+}
+
+function Toast() {
+  const { toastMsg } = useStore()
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    if (!toastMsg) return
+    setOn(false)
+    const a = requestAnimationFrame(() => setOn(true))
+    const b = setTimeout(() => setOn(false), 2400)
+    return () => {
+      cancelAnimationFrame(a)
+      clearTimeout(b)
+    }
+  }, [toastMsg])
+  return (
+    <div className={`toast ${on ? 'on' : ''}`} role="status" aria-live="polite">
+      <SealCheck className="icon" weight="fill" />
+      <span>{toastMsg?.text}</span>
+    </div>
+  )
+}
+
+export function Shell({ children, overlays, onSignOut }: { children: ReactNode; overlays: ReactNode; onSignOut: () => void }) {
+  const s = useStore()
+  const [side, setSide] = useState(false)
+  const loc = useLocation()
+  useEffect(() => setSide(false), [loc.pathname, loc.search])
+  const scrim = side || !!s.openTaskId || !!s.newTask || s.newProject
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (s.newTask) s.closeNewTask()
+      else if (s.newProject) s.setNewProject(false)
+      else if (s.openTaskId) s.openTask(null)
+      else setSide(false)
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [s])
+
+  return (
+    <MenuCtx.Provider value={() => setSide(true)}>
+      <div className="shell">
+        <div className="app">
+          <Sidebar open={side} onClose={() => setSide(false)} onSignOut={onSignOut} />
+          <main className="main">{children}</main>
+        </div>
+      </div>
+      <BottomNav />
+      <div
+        className={`scrim ${scrim ? 'on' : ''}`}
+        onClick={() => {
+          if (s.newTask) s.closeNewTask()
+          else if (s.newProject) s.setNewProject(false)
+          else if (side) setSide(false)
+          else s.openTask(null)
+        }}
+      />
+      {overlays}
+      <Toast />
+    </MenuCtx.Provider>
+  )
+}
