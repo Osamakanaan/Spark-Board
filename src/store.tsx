@@ -28,6 +28,7 @@ type Store = {
   reloadProjects: () => Promise<void>
   putProject: (p: Project) => void
   setBoot: (fn: (b: Bootstrap) => Bootstrap) => void
+  removeCategory: (id: string, reassignedTo: string | null) => void
   openTaskId: string | null
   openTask: (id: string | null) => void
   completingTask: Task | null
@@ -136,6 +137,17 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
     }))
   }, [])
 
+  const removeCategory = useCallback(
+    (id: string, reassignedTo: string | null) => {
+      setBootState((b) => ({ ...b, categories: b.categories.filter((c) => c.id !== id) }))
+      if (reassignedTo) {
+        setTasks((list) => list.map((x) => (x.categoryId === id ? { ...x, categoryId: reassignedTo } : x)))
+        reloadProjects().catch(() => {})
+      }
+    },
+    [reloadProjects],
+  )
+
   const value = useMemo<Store>(() => {
     const peopleMap = new Map(boot.people.map((p) => [p.id, p]))
     const catMap = new Map(boot.categories.map((c) => [c.id, c]))
@@ -163,6 +175,7 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
       reloadProjects,
       putProject: (p) => setProjects((list) => (list.some((x) => x.id === p.id) ? list.map((x) => (x.id === p.id ? p : x)) : [...list, p])),
       setBoot: (fn) => setBootState(fn),
+      removeCategory,
       openTaskId,
       openTask: setOpenTaskId,
       completingTask,
@@ -178,7 +191,7 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
       flash,
       setFlash,
     }
-  }, [boot, tasks, projects, loaded, lang, t, today, toast, toastMsg, putTask, reloadProjects, openTaskId, completingTask, lastTaskDetail, setPersonPhoto, newTask, newProject, flash, setFlash])
+  }, [boot, tasks, projects, loaded, lang, t, today, toast, toastMsg, putTask, reloadProjects, removeCategory, openTaskId, completingTask, lastTaskDetail, setPersonPhoto, newTask, newProject, flash, setFlash])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

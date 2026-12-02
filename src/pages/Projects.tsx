@@ -89,7 +89,6 @@ export function ProjectsPage() {
           return (
             <button key={p.id} className={`pcard a ${late ? 'late' : ''}`} style={{ '--i': k + 1 } as React.CSSProperties} onClick={() => nav(`/projects/${p.id}`)}>
               <span className="prow">
-                <ProjectTags project={p} max={3} />
                 <StatusChip status={p.status} />
               </span>
               <span>

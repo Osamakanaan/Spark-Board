@@ -1,6 +1,6 @@
 import { asc, eq, ne, and } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { categories, sessions, users } from '../../db/schema'
+import { categories, projects, sessions, tasks, users } from '../../db/schema'
 import { TONES, type Bootstrap, type Category, type Person } from '../../shared/types'
 import { photoUrl, requireAdmin, toMe, type AppEnv } from '../auth'
 import { getDb, newId } from '../db'
@@ -110,8 +110,8 @@ metaRoutes.post('/categories', async (c) => {
   return c.json({ category: row }, 201)
 })
 
-/** Rename or recolour; only an admin can turn a category off (it is never deleted). */
-metaRoutes.patch('/categories/:id', async (c) => {
+/** Admin renames, recolours or turns a category off. */
+metaRoutes.patch('/categories/:id', requireAdmin, async (c) => {
   const id = c.req.param('id')
   const input = await readBody(c)
   const db = getDb(c.env.DB)
@@ -126,13 +126,33 @@ metaRoutes.patch('/categories/:id', async (c) => {
   const tone = oneOf(input.tone, TONES)
   if (tone) set.tone = tone
   if (typeof input.active === 'boolean') {
-    if (c.get('me').role !== 'admin') return fail(c, 'forbidden', 403)
     if (!input.active) {
       const others = await db.select({ id: categories.id }).from(categories).where(and(ne(categories.id, id), eq(categories.active, true))).all()
-      if (!others.length) return fail(c, 'bad_request')
+      if (!others.length) return fail(c, 'last_category')
     }
     set.active = input.active
   }
   if (Object.keys(set).length) await db.update(categories).set(set).where(eq(categories.id, id))
   return c.json({ category: await db.select().from(categories).where(eq(categories.id, id)).get() })
+})
+
+/** Admin deletes a category; any tasks using it move to another active category. */
+metaRoutes.delete('/categories/:id', requireAdmin, async (c) => {
+  const id = c.req.param('id')
+  const db = getDb(c.env.DB)
+  const cat = await db.select().from(categories).where(eq(categories.id, id)).get()
+  if (!cat) return fail(c, 'not_found', 404)
+  const others = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(and(ne(categories.id, id), eq(categories.active, true)))
+    .orderBy(asc(categories.position), asc(categories.name))
+    .all()
+  if (!others.length) return fail(c, 'last_category')
+  const fallbackId = others[0].id
+  await db.update(projects).set({ categoryId: null }).where(eq(projects.categoryId, id))
+  const using = await db.select({ id: tasks.id }).from(tasks).where(eq(tasks.categoryId, id)).all()
+  if (using.length) await db.update(tasks).set({ categoryId: fallbackId }).where(eq(tasks.categoryId, id))
+  await db.delete(categories).where(eq(categories.id, id))
+  return c.json({ deleted: id, reassignedTo: using.length ? fallbackId : null, movedCount: using.length })
 })

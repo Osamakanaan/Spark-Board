@@ -5,10 +5,12 @@ import {
   House,
   List,
   Moon,
+  PencilSimple,
   Plus,
   SealCheck,
   SignOut,
   SquaresFour,
+  Trash,
   UsersThree,
 } from '@phosphor-icons/react'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -50,11 +52,22 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
   const [adding, setAdding] = useState(false)
   const [tone, setTone] = useState<Tone>('violet')
   const nameRef = useRef<HTMLInputElement>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editTone, setEditTone] = useState<Tone>('grey')
+  const [confirmDel, setConfirmDel] = useState(false)
+  const [catBusy, setCatBusy] = useState(false)
+  const editRef = useRef<HTMLInputElement>(null)
   const nav = useNavigate()
+  const admin = s.me.role === 'admin'
 
   useEffect(() => {
     if (adding) setTimeout(() => nameRef.current?.focus(), 0)
   }, [adding])
+
+  useEffect(() => {
+    if (editingId) setTimeout(() => editRef.current?.focus(), 0)
+  }, [editingId])
 
   const path = loc.pathname
   const isTasks = path === '/tasks'
@@ -75,6 +88,51 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
       s.toast(t.errors[errCode(err)])
     }
   }
+
+  const startEditCat = (c: Category) => {
+    setAdding(false)
+    setEditingId(c.id)
+    setEditName(c.name)
+    setEditTone(c.tone)
+    setConfirmDel(false)
+  }
+
+  const saveCategory = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingId || catBusy) return
+    const name = editName.trim()
+    if (!name) return
+    setCatBusy(true)
+    try {
+      const r = await api<{ category: Category }>(`/categories/${editingId}`, { method: 'PATCH', body: { name, tone: editTone } })
+      s.setBoot((b) => ({ ...b, categories: b.categories.map((x) => (x.id === r.category.id ? r.category : x)) }))
+      setEditingId(null)
+      s.toast(t.tSaved)
+    } catch (err) {
+      s.toast(t.errors[errCode(err)])
+    } finally {
+      setCatBusy(false)
+    }
+  }
+
+  const deleteCategory = async (id: string) => {
+    if (catBusy) return
+    setCatBusy(true)
+    try {
+      const r = await api<{ deleted: string; reassignedTo: string | null }>(`/categories/${id}`, { method: 'DELETE' })
+      s.removeCategory(id, r.reassignedTo)
+      setEditingId(null)
+      setConfirmDel(false)
+      s.toast(t.tCatDeleted)
+      if (isTasks && params.get('cat') === id) nav('/tasks')
+    } catch (err) {
+      s.toast(t.errors[errCode(err)])
+    } finally {
+      setCatBusy(false)
+    }
+  }
+
+  const activeCats = s.categories.filter((c) => c.active)
 
   const activeProjects = s.projects.filter((p) => p.status === 'active').sort((a, b) => a.due.localeCompare(b.due))
 
@@ -111,19 +169,90 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
         <div className="sgroup">
           <div className="slabel">
             {t.cats}
-            <button onClick={() => setAdding(!adding)} aria-label={t.addCat} aria-expanded={adding}>
+            <button
+              onClick={() => {
+                setEditingId(null)
+                setAdding(!adding)
+              }}
+              aria-label={t.addCat}
+              aria-expanded={adding}
+            >
               <Plus className="icon" weight="bold" />
             </button>
           </div>
-          {s.categories
-            .filter((c) => c.active)
-            .map((c) => {
-              const n = openTasks.filter((x) => x.categoryId === c.id).length
-              const late = lateTasks.filter((x) => x.categoryId === c.id).length
+          {activeCats.map((c) => {
+            if (admin && editingId === c.id) {
+              const usedCount = tasks.filter((x) => x.categoryId === c.id).length
+              const fallback = activeCats.find((x) => x.id !== c.id)
               return (
-                <Link key={c.id} className="sitem" to={`/tasks?cat=${c.id}`} {...cur(isTasks && params.get('cat') === c.id)}>
+                <form key={c.id} className="add-cat" onSubmit={saveCategory}>
+                  <input
+                    ref={editRef}
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder={t.catName}
+                    aria-label={t.catName}
+                    autoComplete="off"
+                    maxLength={60}
+                  />
+                  <div className="swatches">
+                    {TONES.map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        style={{ background: TONE[k][2] }}
+                        aria-pressed={editTone === k}
+                        aria-label={k}
+                        onClick={() => setEditTone(k)}
+                      />
+                    ))}
+                  </div>
+                  {confirmDel ? (
+                    <>
+                      {usedCount > 0 && fallback && <div className="add-cat-warn">{t.deleteCatWarn(usedCount, fallback.name)}</div>}
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button className="sbtn danger" type="button" disabled={catBusy} onClick={() => deleteCategory(c.id)}>
+                          <Trash className="icon" />
+                          {t.confirmDel}
+                        </button>
+                        <button className="sbtn" type="button" disabled={catBusy} onClick={() => setConfirmDel(false)}>
+                          {t.cancel}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button className="sbtn primary" type="submit" disabled={catBusy || !editName.trim()}>
+                        {t.save}
+                      </button>
+                      <button className="sbtn" type="button" disabled={catBusy} onClick={() => setEditingId(null)}>
+                        {t.cancel}
+                      </button>
+                      {activeCats.length > 1 && (
+                        <button
+                          className="sbtn danger"
+                          type="button"
+                          style={{ marginInlineStart: 'auto', padding: '0 10px' }}
+                          disabled={catBusy}
+                          aria-label={t.del}
+                          title={t.del}
+                          onClick={() => setConfirmDel(true)}
+                        >
+                          <Trash className="icon" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </form>
+              )
+            }
+            const n = openTasks.filter((x) => x.categoryId === c.id).length
+            const late = lateTasks.filter((x) => x.categoryId === c.id).length
+            return (
+              <div key={c.id} className="sitem-row">
+                <Link className="sitem" to={`/tasks?cat=${c.id}`} {...cur(isTasks && params.get('cat') === c.id)}>
                   <span className="cdot" style={{ background: TONE[c.tone][2] }} />
-                  <span>{c.name}</span>
+                  <span className="sitem-name">{c.name}</span>
                   {late ? (
                     <span className="badge red tnum" title={`${late} ${t.lateS}`}>
                       {late}
@@ -132,8 +261,20 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
                     <span className="badge ghost tnum">{n}</span>
                   )}
                 </Link>
-              )
-            })}
+                {admin && (
+                  <button
+                    type="button"
+                    className="sitem-edit"
+                    aria-label={t.editCat}
+                    title={t.editCat}
+                    onClick={() => startEditCat(c)}
+                  >
+                    <PencilSimple className="icon" />
+                  </button>
+                )}
+              </div>
+            )
+          })}
           {adding && (
             <form className="add-cat" onSubmit={addCategory}>
               <input ref={nameRef} placeholder={t.catName} aria-label={t.catName} autoComplete="off" maxLength={60} />

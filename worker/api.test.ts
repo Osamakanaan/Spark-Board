@@ -144,12 +144,42 @@ describe('team and categories', () => {
     expect((await call(env, '/api/people', { cookie: admin, body })).json.error).toBe('email_taken')
     await login(env, 'lina@spark.test', 'long enough pw')
   })
-  it('anyone adds a category; only an admin turns one off', async () => {
+  it('anyone adds a category; only an admin edits, turns off or deletes one', async () => {
     const res = await call(env, '/api/categories', { cookie: member, body: { name: 'Video', tone: 'violet' } })
     expect(res.json.category).toMatchObject({ name: 'Video', tone: 'violet', active: true })
     const id = res.json.category.id
+
+    // Non-admin cannot edit or delete
+    expect((await call(env, `/api/categories/${id}`, { cookie: member, method: 'PATCH', body: { name: 'Nope' } })).status).toBe(403)
     expect((await call(env, `/api/categories/${id}`, { cookie: member, method: 'PATCH', body: { active: false } })).status).toBe(403)
-    expect((await call(env, `/api/categories/${id}`, { cookie: admin, method: 'PATCH', body: { active: false } })).json.category.active).toBe(false)
+    expect((await call(env, `/api/categories/${id}`, { cookie: member, method: 'DELETE' })).status).toBe(403)
+
+    // Admin renames and recolours
+    const edited = await call(env, `/api/categories/${id}`, { cookie: admin, method: 'PATCH', body: { name: 'Motion', tone: 'teal' } })
+    expect(edited.status).toBe(200)
+    expect(edited.json.category).toMatchObject({ name: 'Motion', tone: 'teal', active: true })
+
+    // Create a task using this category, then delete the category -> task moves to another active category
+    const taskRes = await call(env, '/api/tasks', { cookie: admin, body: { title: 'Edit reel', categoryId: id, due: day(3) } })
+    expect(taskRes.status).toBe(201)
+    const delRes = await call(env, `/api/categories/${id}`, { cookie: admin, method: 'DELETE' })
+    expect(delRes.status).toBe(200)
+    expect(delRes.json.deleted).toBe(id)
+    expect(delRes.json.movedCount).toBe(1)
+    expect(delRes.json.reassignedTo).toBeTruthy()
+    expect(delRes.json.reassignedTo).not.toBe(id)
+    const afterTask = await call(env, `/api/tasks/${taskRes.json.task.id}`, { cookie: admin })
+    expect(afterTask.json.task.categoryId).toBe(delRes.json.reassignedTo)
+
+    // Cannot delete the last remaining active category
+    const boot = await call(env, '/api/bootstrap', { cookie: admin })
+    const activeIds: string[] = boot.json.categories.filter((c: any) => c.active).map((c: any) => c.id)
+    for (const cid of activeIds.slice(1)) {
+      expect((await call(env, `/api/categories/${cid}`, { cookie: admin, method: 'DELETE' })).status).toBe(200)
+    }
+    const lastDel = await call(env, `/api/categories/${activeIds[0]}`, { cookie: admin, method: 'DELETE' })
+    expect(lastDel.status).toBe(400)
+    expect(lastDel.json.error).toBe('last_category')
   })
   it('turning someone off signs them out', async () => {
     const lina = await login(env, 'lina@spark.test', 'long enough pw')

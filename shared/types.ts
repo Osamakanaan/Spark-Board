@@ -95,3 +95,4 @@ export type ApiErrorCode =
   | 'cross_site'
   | 'file_too_large'
   | 'invalid_file_type'
+  | 'last_category'
