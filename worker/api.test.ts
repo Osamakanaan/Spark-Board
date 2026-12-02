@@ -211,14 +211,19 @@ describe('photos, attachments and file serving', () => {
     // Unauthenticated file fetch is 401
     expect((await call(env, firstUrl)).status).toBe(401)
 
-    // Authenticated file fetch serves image inline with private cache-control
+    // Authenticated file fetch serves image inline with private immutable cache-control and ETag
     const imgRes = await call(env, firstUrl, { cookie: member })
     expect(imgRes.status).toBe(200)
     expect(imgRes.headers.get('content-type')).toBe('image/png')
     expect(imgRes.headers.get('content-disposition')).toBe('inline')
-    expect(imgRes.headers.get('cache-control')).toBe('private, max-age=3600')
+    expect(imgRes.headers.get('cache-control')).toBe('private, max-age=31536000, immutable')
     expect(imgRes.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(imgRes.headers.get('etag')).toBeTruthy()
     expect(imgRes.bytes).toEqual(pngBytes)
+
+    // Conditional request with matching ETag returns 304
+    const notMod = await call(env, firstUrl, { cookie: member, headers: { 'if-none-match': imgRes.headers.get('etag')! } })
+    expect(notMod.status).toBe(304)
 
     // Another non-admin member cannot upload or delete someone else's photo
     const formOther = new FormData()
@@ -303,7 +308,7 @@ describe('photos, attachments and file serving', () => {
     expect(fileRes.headers.get('content-type')).toBe('application/pdf')
     expect(fileRes.headers.get('content-disposition')).toMatch(/^attachment; filename="[^"]+"; filename\*=UTF-8''/)
     expect(fileRes.headers.get('content-disposition')).toContain(encodeURIComponent('تقرير (final).pdf').replace(/[!'()*]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase()))
-    expect(fileRes.headers.get('cache-control')).toBe('private, max-age=3600')
+    expect(fileRes.headers.get('cache-control')).toBe('private, max-age=31536000, immutable')
 
     // Over 25 MB rejected with 413 file_too_large (fast content-length check + real >25MB File check)
     const smallForm = new FormData()

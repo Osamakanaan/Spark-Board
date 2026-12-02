@@ -57,11 +57,33 @@ const toTask = (t: TaskDetail | Task): Task => {
   return rest as Task
 }
 
+const cacheKey = (userId: string) => `sb-cache-v1:${userId}`
+
+function readCache(userId: string): { tasks: Task[]; projects: Project[] } | null {
+  try {
+    const raw = sessionStorage.getItem(cacheKey(userId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed?.tasks) && Array.isArray(parsed?.projects)) return parsed
+  } catch {}
+  return null
+}
+
+export function clearStoreCache() {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const k = sessionStorage.key(i)
+      if (k?.startsWith('sb-cache-v1:')) sessionStorage.removeItem(k)
+    }
+  } catch {}
+}
+
 export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; children: ReactNode }) {
+  const cached = useMemo(() => readCache(initial.me.id), [initial.me.id])
   const [boot, setBootState] = useState(initial)
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [projects, setProjects] = useState<Project[]>([])
-  const [loaded, setLoaded] = useState(false)
+  const [tasks, setTasks] = useState<Task[]>(() => cached?.tasks ?? [])
+  const [projects, setProjects] = useState<Project[]>(() => cached?.projects ?? [])
+  const [loaded, setLoaded] = useState(() => !!cached)
   const [today, setToday] = useState(() => toDay(new Date()))
   const [toastMsg, setToastMsg] = useState<{ text: string; n: number } | null>(null)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
@@ -86,6 +108,13 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
       })
       .finally(() => setLoaded(true))
   }, [])
+
+  useEffect(() => {
+    if (!loaded) return
+    try {
+      sessionStorage.setItem(cacheKey(boot.me.id), JSON.stringify({ tasks, projects }))
+    } catch {}
+  }, [boot.me.id, tasks, projects, loaded])
 
   // The day rolls over while the tab stays open.
   useEffect(() => {

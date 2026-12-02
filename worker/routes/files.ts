@@ -171,8 +171,14 @@ fileRoutes.get('/files/:key{.+}', async (c) => {
   const headers = new Headers({
     'content-type': ct,
     'content-disposition': contentDisposition(ct, name),
-    'cache-control': 'private, max-age=3600',
+    'cache-control': 'private, max-age=31536000, immutable',
+    etag: obj.httpEtag,
     'x-content-type-options': 'nosniff',
   })
+  const inm = c.req.header('if-none-match')
+  if (inm && (inm === obj.httpEtag || inm === `W/${obj.httpEtag}`)) {
+    await obj.body.cancel().catch(() => {})
+    return new Response(null, { status: 304, headers })
+  }
   return new Response(obj.body, { status: 200, headers })
 })

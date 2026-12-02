@@ -11,7 +11,7 @@ import Overview from './pages/Overview'
 import { ProjectPage, ProjectsPage } from './pages/Projects'
 import Tasks from './pages/Tasks'
 import Team from './pages/Team'
-import { StoreProvider, useStore } from './store'
+import { clearStoreCache, StoreProvider, useStore } from './store'
 
 function Overlays() {
   const s = useStore()
@@ -33,7 +33,10 @@ export default function App() {
       .catch(() => setBoot('out'))
   }, [])
   useEffect(() => {
-    setUnauthorizedHandler(() => setBoot('out'))
+    setUnauthorizedHandler(() => {
+      clearStoreCache()
+      setBoot('out')
+    })
     load()
   }, [load])
 
@@ -47,6 +50,7 @@ export default function App() {
 
   const signOut = async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => {})
+    clearStoreCache()
     setBoot('out')
   }
 
