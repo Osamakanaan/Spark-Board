@@ -59,6 +59,16 @@ export const projects = sqliteTable('projects', {
   doneAt: integer('done_at'),
 })
 
+/** Extra people responsible for a project, besides leadId. */
+export const projectLeads = sqliteTable(
+  'project_leads',
+  {
+    projectId: text('project_id').notNull().references(() => projects.id),
+    userId: text('user_id').notNull().references(() => users.id),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.userId] })],
+)
+
 export const TASK_STATUSES = ['todo', 'doing', 'review', 'done'] as const
 export const PRIORITIES = ['high', 'normal', 'low'] as const
 export const tasks = sqliteTable(

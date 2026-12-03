@@ -5,7 +5,7 @@ import type { Attachment, Priority, Project, TaskDetail } from '../../shared/typ
 import { api, errCode } from '../lib/api'
 import { fmtSize } from '../lib/format'
 import { useStore } from '../store'
-import { DatePicker, Dropdown } from './Pickers'
+import { DatePicker, Dropdown, PeoplePicker } from './Pickers'
 import { priorityOptions, TONE } from './ui'
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -19,7 +19,7 @@ export function NewTaskModal() {
   const [desc, setDesc] = useState('')
   const [projectId, setProjectId] = useState<string>(d.projectId ?? '-')
   const [categoryId, setCategoryId] = useState(d.categoryId ?? activeCats[0]?.id ?? '')
-  const [assigneeId, setAssigneeId] = useState(s.me.id)
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([s.me.id])
   const [priority, setPriority] = useState<Priority>('normal')
   const [due, setDue] = useState<string | null>(d.due ?? null)
   const [errs, setErrs] = useState<{ t?: boolean; d?: boolean }>({})
@@ -42,7 +42,7 @@ export function NewTaskModal() {
           description: desc.trim(),
           projectId: projectId === '-' ? null : projectId,
           categoryId,
-          assigneeId,
+          assigneeIds,
           priority,
           due,
           status: d.status,
@@ -116,13 +116,7 @@ export function NewTaskModal() {
             </div>
             <div className="field">
               <span className="label">{t.assignee}</span>
-              <Dropdown
-                className="full"
-                value={assigneeId}
-                options={s.people.filter((p) => p.active).map((p) => ({ v: p.id, label: p.name, who: p.id }))}
-                onChange={setAssigneeId}
-                label={t.assignee}
-              />
+              <PeoplePicker className="full" value={assigneeIds} onChange={setAssigneeIds} label={t.assignee} />
             </div>
           </div>
           <div className="field">
@@ -154,7 +148,7 @@ export function NewProjectModal() {
   const nav = useNavigate()
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
-  const [leadId, setLeadId] = useState(s.me.id)
+  const [leadIds, setLeadIds] = useState<string[]>([s.me.id])
   const [due, setDue] = useState<string | null>(null)
   const [errs, setErrs] = useState<{ n?: boolean; d?: boolean }>({})
   const [busy, setBusy] = useState(false)
@@ -170,7 +164,7 @@ export function NewProjectModal() {
     if (bad.n || bad.d) return
     setBusy(true)
     try {
-      const r = await api<{ project: Project }>(`/projects?today=${today}`, { body: { name: name.trim(), description: desc.trim(), leadId, due } })
+      const r = await api<{ project: Project }>(`/projects?today=${today}`, { body: { name: name.trim(), description: desc.trim(), leadIds, due } })
       s.putProject(r.project)
       s.setNewProject(false)
       s.toast(t.tPCreated)
@@ -214,13 +208,7 @@ export function NewProjectModal() {
             </div>
             <div className="field">
               <span className="label">{t.lead}</span>
-              <Dropdown
-                className="full"
-                value={leadId}
-                options={s.people.filter((p) => p.active).map((p) => ({ v: p.id, label: p.name, who: p.id }))}
-                onChange={setLeadId}
-                label={t.lead}
-              />
+              <PeoplePicker className="full" value={leadIds} onChange={setLeadIds} label={t.lead} />
             </div>
           </div>
           <div className="note">

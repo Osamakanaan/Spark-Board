@@ -113,7 +113,7 @@ export default function Overview() {
           <span className="tnum">{focus.taskCount ? Math.round((focus.doneCount / focus.taskCount) * 100) : 0}%</span>
         </span>
         <span className="ff">
-          <Avatars ids={[focus.leadId, ...focus.memberIds]} ring="var(--side)" />
+          <Avatars ids={[...focus.leadIds, ...focus.memberIds]} ring="var(--side)" />
           <span className="date tnum">
             <CalendarBlank className="icon" />
             {fmtMid(lang, focus.due)}

@@ -57,7 +57,7 @@ export function applyFilters(tasks: Task[], f: Filters, me: string) {
     (x) =>
       (f.cat === 'all' || x.categoryId === f.cat) &&
       (f.project === 'all' || (f.project === '-' ? !x.projectId : x.projectId === f.project)) &&
-      (!f.mine || x.assigneeId === me || x.memberIds.includes(me)) &&
+      (!f.mine || x.assigneeIds.includes(me)) &&
       (!q || x.title.toLowerCase().includes(q) || x.description.toLowerCase().includes(q)),
   )
 }

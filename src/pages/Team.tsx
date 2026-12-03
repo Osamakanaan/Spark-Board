@@ -276,7 +276,7 @@ export default function Team() {
       <section className="panel a" style={{ '--i': 1, maxWidth: 820 } as React.CSSProperties}>
         <div className="people">
           {s.people.map((p) => {
-            const open = s.tasks.filter((x) => x.status !== 'done' && x.assigneeId === p.id)
+            const open = s.tasks.filter((x) => x.status !== 'done' && x.assigneeIds.includes(p.id))
             const late = open.filter((x) => dueState(x.due, false, today).kind === 'late').length
             const self = p.id === s.me.id
             return (

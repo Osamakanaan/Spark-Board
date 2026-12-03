@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { addDays, fromDay, toDay } from '../../shared/dates'
 import { fmtMonth, fmtPick } from '../lib/format'
 import { useStore } from '../store'
-import { Avatar } from './ui'
+import { Avatar, Avatars } from './ui'
 
 /** A popover anchored to a button: flips above when there is no room, closes on outside click, Escape or scroll. */
 function usePopover() {
@@ -154,6 +154,103 @@ export function Dropdown<V extends string>(props: {
             <Check className="icon ck" weight="bold" />
           </button>
         )),
+        'listbox',
+      )}
+    </>
+  )
+}
+
+/** Multi-select people picker; stays open while toggling and keeps at least one person selected. */
+export function PeoplePicker(props: {
+  value: string[]
+  onChange: (ids: string[]) => void
+  className?: string
+  label?: string
+  /** Include inactive people who are already selected so they can still be seen or removed. */
+  includeIds?: string[]
+}) {
+  const { people, person, lang, t } = useStore()
+  const { open, setOpen, btn, close, render } = usePopover()
+  const [hi, setHi] = useState(0)
+  const selected = new Set(props.value)
+  const keep = new Set(props.includeIds ?? props.value)
+  const list = people.filter((p) => p.active || keep.has(p.id))
+  const sep = lang === 'ar' ? '، ' : ', '
+  const names = props.value.map((id) => person(id)?.name).filter(Boolean).join(sep)
+
+  useEffect(() => {
+    if (open) setHi(0)
+  }, [open])
+
+  const toggle = (id: string) => {
+    if (selected.has(id)) {
+      if (props.value.length <= 1) return
+      props.onChange(props.value.filter((x) => x !== id))
+    } else {
+      props.onChange([...props.value, id])
+    }
+  }
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const n = list.length
+    if (!open) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setOpen(true)
+      }
+      return
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setHi((hi + 1) % n)
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setHi((hi - 1 + n) % n)
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      if (list[hi]) toggle(list[hi].id)
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      close()
+    } else if (e.key === 'Tab') setOpen(false)
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        ref={btn}
+        className={`dd ${props.className ?? ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={props.label}
+        onClick={() => setOpen(!open)}
+        onKeyDown={onKey}
+      >
+        {props.value.length > 0 && <Avatars ids={props.value} />}
+        <span className="lab">{names || t.choose}</span>
+        <CaretDown className="icon car" weight="bold" />
+      </button>
+      {render(
+        list.map((p, i) => {
+          const on = selected.has(p.id)
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className={`opt ${i === hi ? 'hi' : ''}`}
+              role="option"
+              aria-selected={on}
+              onMouseEnter={() => setHi(i)}
+              onClick={() => toggle(p.id)}
+            >
+              <Avatar id={p.id} />
+              <span>{p.name}</span>
+              <Check className="icon ck" weight="bold" />
+            </button>
+          )
+        }),
         'listbox',
       )}
     </>

@@ -7,6 +7,7 @@ import {
   deadlineMoves,
   PRIORITIES,
   PROJECT_STATUSES,
+  projectLeads,
   projects,
   TASK_STATUSES,
   taskAttachments,
@@ -83,24 +84,28 @@ async function listTasks(db: Db, only?: { projectId?: string; id?: string }): Pr
   const moveN = count(moves), noteN = count(notes), checkN = count(checks), checkDone = count(checks, (x) => x.done)
   const memberMap = new Map<string, string[]>()
   for (const m of members) memberMap.set(m.taskId, [...(memberMap.get(m.taskId) ?? []), m.userId])
-  return rows.map((t) => ({
-    id: t.id,
-    projectId: t.projectId,
-    categoryId: t.categoryId,
-    title: t.title,
-    description: t.description,
-    status: t.status,
-    priority: t.priority,
-    assigneeId: t.assigneeId,
-    memberIds: (memberMap.get(t.id) ?? []).filter((u) => u !== t.assigneeId),
-    due: t.due,
-    createdAt: t.createdAt,
-    doneAt: t.doneAt,
-    moveCount: moveN.get(t.id) ?? 0,
-    commentCount: noteN.get(t.id) ?? 0,
-    checkDone: checkDone.get(t.id) ?? 0,
-    checkTotal: checkN.get(t.id) ?? 0,
-  }))
+  return rows.map((t) => {
+    const memberIds = (memberMap.get(t.id) ?? []).filter((u) => u !== t.assigneeId)
+    return {
+      id: t.id,
+      projectId: t.projectId,
+      categoryId: t.categoryId,
+      title: t.title,
+      description: t.description,
+      status: t.status,
+      priority: t.priority,
+      assigneeId: t.assigneeId,
+      assigneeIds: [t.assigneeId, ...memberIds],
+      memberIds,
+      due: t.due,
+      createdAt: t.createdAt,
+      doneAt: t.doneAt,
+      moveCount: moveN.get(t.id) ?? 0,
+      commentCount: noteN.get(t.id) ?? 0,
+      checkDone: checkDone.get(t.id) ?? 0,
+      checkTotal: checkN.get(t.id) ?? 0,
+    }
+  })
 }
 
 async function taskDetail(db: Db, id: string): Promise<TaskDetail | null> {
@@ -124,12 +129,24 @@ async function taskDetail(db: Db, id: string): Promise<TaskDetail | null> {
   }
 }
 
+async function validUserIds(db: Db, ids: unknown): Promise<string[]> {
+  if (!Array.isArray(ids)) return []
+  const valid = new Set((await db.select({ id: users.id }).from(users).all()).map((u) => u.id))
+  return [...new Set(ids.filter((x): x is string => typeof x === 'string' && valid.has(x)))].slice(0, 20)
+}
+
 async function setMembers(db: Db, taskId: string, ids: unknown, assigneeId: string) {
   if (!Array.isArray(ids)) return
-  const valid = (await db.select({ id: users.id }).from(users).all()).map((u) => u.id)
-  const want = [...new Set(ids.filter((x): x is string => typeof x === 'string' && valid.includes(x) && x !== assigneeId))].slice(0, 20)
+  const want = (await validUserIds(db, ids)).filter((x) => x !== assigneeId)
   await db.delete(taskMembers).where(eq(taskMembers.taskId, taskId))
   if (want.length) await db.insert(taskMembers).values(want.map((userId) => ({ taskId, userId })))
+}
+
+async function setProjectLeads(db: Db, projectId: string, ids: unknown, leadId: string) {
+  if (!Array.isArray(ids)) return
+  const want = (await validUserIds(db, ids)).filter((x) => x !== leadId)
+  await db.delete(projectLeads).where(eq(projectLeads.projectId, projectId))
+  if (want.length) await db.insert(projectLeads).values(want.map((userId) => ({ projectId, userId })))
 }
 
 workRoutes.get('/tasks', async (c) => {
@@ -164,8 +181,16 @@ workRoutes.post('/tasks', async (c) => {
     if (!(await exists(db, projects, input.projectId))) return fail(c, 'bad_request')
     projectId = input.projectId as string
   }
-  const assigneeId = typeof input.assigneeId === 'string' && input.assigneeId ? input.assigneeId : me.id
-  if (!(await exists(db, users, assigneeId))) return fail(c, 'bad_request')
+  let assigneeId = typeof input.assigneeId === 'string' && input.assigneeId ? input.assigneeId : me.id
+  let extraMembers: unknown = input.memberIds
+  if (input.assigneeIds !== undefined) {
+    const want = await validUserIds(db, input.assigneeIds)
+    if (!want.length) return fail(c, 'bad_request')
+    assigneeId = want[0]
+    extraMembers = want.slice(1)
+  } else if (!(await exists(db, users, assigneeId))) {
+    return fail(c, 'bad_request')
+  }
 
   const id = newId()
   await db.insert(tasks).values({
@@ -180,7 +205,7 @@ workRoutes.post('/tasks', async (c) => {
     due: input.due as string,
     createdBy: me.id,
   })
-  await setMembers(db, id, input.memberIds, assigneeId)
+  await setMembers(db, id, extraMembers, assigneeId)
   if (Array.isArray(input.checklist)) {
     const items = input.checklist.map((x) => str(x, 300)).filter(Boolean).slice(0, 50)
     if (items.length) await db.insert(checklistItems).values(items.map((text, position) => ({ id: newId(), taskId: id, text, position })))
@@ -217,7 +242,13 @@ workRoutes.patch('/tasks/:id', async (c) => {
   }
   const priority = oneOf(input.priority, PRIORITIES)
   if (priority) set.priority = priority
-  if (input.assigneeId !== undefined) {
+  let nextMembers: unknown = input.memberIds
+  if (input.assigneeIds !== undefined) {
+    const want = await validUserIds(db, input.assigneeIds)
+    if (!want.length) return fail(c, 'bad_request')
+    set.assigneeId = want[0]
+    nextMembers = want.slice(1)
+  } else if (input.assigneeId !== undefined) {
     if (!(await exists(db, users, input.assigneeId))) return fail(c, 'bad_request')
     set.assigneeId = input.assigneeId as string
   }
@@ -231,7 +262,7 @@ workRoutes.patch('/tasks/:id', async (c) => {
   }
   if (Object.keys(set).length) await db.update(tasks).set(set).where(eq(tasks.id, id))
   const assignee = set.assigneeId ?? task.assigneeId
-  if (input.memberIds !== undefined) await setMembers(db, id, input.memberIds, assignee)
+  if (nextMembers !== undefined) await setMembers(db, id, nextMembers, assignee)
   else if (set.assigneeId) {
     // The new assignee is no longer a helper on their own task.
     await db.delete(taskMembers).where(and(eq(taskMembers.taskId, id), eq(taskMembers.userId, set.assigneeId)))
@@ -311,21 +342,30 @@ async function listProjects(db: Db, today: string, onlyId?: string): Promise<Pro
   let rows = await db.select().from(projects).orderBy(asc(projects.due)).all()
   if (onlyId) rows = rows.filter((p) => p.id === onlyId)
   if (!rows.length) return []
-  const [all, moves] = await Promise.all([
+  const [all, moves, leads, members] = await Promise.all([
     db
-      .select({ projectId: tasks.projectId, categoryId: tasks.categoryId, status: tasks.status, due: tasks.due, assigneeId: tasks.assigneeId })
+      .select({ id: tasks.id, projectId: tasks.projectId, categoryId: tasks.categoryId, status: tasks.status, due: tasks.due, assigneeId: tasks.assigneeId })
       .from(tasks)
       .all(),
     db.select({ projectId: deadlineMoves.projectId }).from(deadlineMoves).all(),
+    db.select().from(projectLeads).all(),
+    db.select().from(taskMembers).all(),
   ])
+  const leadMap = new Map<string, string[]>()
+  for (const l of leads) leadMap.set(l.projectId, [...(leadMap.get(l.projectId) ?? []), l.userId])
+  const taskMemberMap = new Map<string, string[]>()
+  for (const m of members) taskMemberMap.set(m.taskId, [...(taskMemberMap.get(m.taskId) ?? []), m.userId])
   return rows.map((p) => {
     const mine = all.filter((t) => t.projectId === p.id)
+    const extraLeads = (leadMap.get(p.id) ?? []).filter((u) => u !== p.leadId)
+    const leadIds = [p.leadId, ...extraLeads]
     return {
       id: p.id,
       name: p.name,
       description: p.description,
       categoryIds: [...new Set(mine.map((t) => t.categoryId))],
       leadId: p.leadId,
+      leadIds,
       due: p.due,
       status: p.status,
       createdAt: p.createdAt,
@@ -334,7 +374,7 @@ async function listProjects(db: Db, today: string, onlyId?: string): Promise<Pro
       doneCount: mine.filter((t) => t.status === 'done').length,
       lateCount: mine.filter((t) => t.status !== 'done' && t.due < today).length,
       moveCount: moves.filter((m) => m.projectId === p.id).length,
-      memberIds: [...new Set([p.leadId, ...mine.map((t) => t.assigneeId)])],
+      memberIds: [...new Set([...leadIds, ...mine.flatMap((t) => [t.assigneeId, ...(taskMemberMap.get(t.id) ?? [])])])],
     }
   })
 }
@@ -355,8 +395,16 @@ workRoutes.post('/projects', async (c) => {
   if (!name) return fail(c, 'name_required')
   const dueErr = dueProblem(input.due)
   if (dueErr) return fail(c, dueErr)
-  const leadId = typeof input.leadId === 'string' && input.leadId ? input.leadId : c.get('me').id
-  if (!(await exists(db, users, leadId))) return fail(c, 'bad_request')
+  let leadId = typeof input.leadId === 'string' && input.leadId ? input.leadId : c.get('me').id
+  let extraLeads: string[] = []
+  if (input.leadIds !== undefined) {
+    const want = await validUserIds(db, input.leadIds)
+    if (!want.length) return fail(c, 'bad_request')
+    leadId = want[0]
+    extraLeads = want.slice(1)
+  } else if (!(await exists(db, users, leadId))) {
+    return fail(c, 'bad_request')
+  }
   const id = newId()
   await db.insert(projects).values({
     id,
@@ -366,6 +414,7 @@ workRoutes.post('/projects', async (c) => {
     due: input.due as string,
     createdBy: c.get('me').id,
   })
+  await setProjectLeads(db, id, extraLeads, leadId)
   return c.json({ project: await projectDetail(db, id, viewerToday(c)) }, 201)
 })
 
@@ -388,7 +437,13 @@ workRoutes.patch('/projects/:id', async (c) => {
     set.name = name
   }
   if (input.description !== undefined) set.description = str(input.description, 5000)
-  if (input.leadId !== undefined) {
+  let nextLeads: string[] | undefined
+  if (input.leadIds !== undefined) {
+    const want = await validUserIds(db, input.leadIds)
+    if (!want.length) return fail(c, 'bad_request')
+    set.leadId = want[0]
+    nextLeads = want.slice(1)
+  } else if (input.leadId !== undefined) {
     if (!(await exists(db, users, input.leadId))) return fail(c, 'bad_request')
     set.leadId = input.leadId as string
   }
@@ -398,6 +453,11 @@ workRoutes.patch('/projects/:id', async (c) => {
     set.doneAt = status === 'done' ? Date.now() : null
   }
   if (Object.keys(set).length) await db.update(projects).set(set).where(eq(projects.id, id))
+  const primaryLead = set.leadId ?? project.leadId
+  if (nextLeads !== undefined) await setProjectLeads(db, id, nextLeads, primaryLead)
+  else if (set.leadId) {
+    await db.delete(projectLeads).where(and(eq(projectLeads.projectId, id), eq(projectLeads.userId, set.leadId)))
+  }
   return c.json({ project: await projectDetail(db, id, viewerToday(c)) })
 })
 

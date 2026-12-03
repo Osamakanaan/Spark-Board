@@ -20,6 +20,7 @@ export type Project = {
   description: string
   categoryIds: string[]
   leadId: string
+  leadIds: string[]
   due: string
   status: ProjectStatus
   createdAt: number
@@ -42,6 +43,7 @@ export type Task = {
   status: TaskStatus
   priority: Priority
   assigneeId: string
+  assigneeIds: string[]
   memberIds: string[]
   due: string
   createdAt: number

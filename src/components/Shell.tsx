@@ -305,7 +305,7 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
           {s.people
             .filter((p) => p.active)
             .map((p) => {
-              const mine = openTasks.filter((x) => x.assigneeId === p.id)
+              const mine = openTasks.filter((x) => x.assigneeIds.includes(p.id))
               const late = mine.filter((x) => dueState(x.due, false, today).kind === 'late').length
               return (
                 <div className="member" key={p.id}>

@@ -6,7 +6,7 @@ import { fmtFull, fmtMid, fmtShort } from '../lib/format'
 import { useStore } from '../store'
 import { AttachmentList, AttachmentUploader } from './Attachments'
 import { History, MoveDeadlineForm } from './MoveDeadline'
-import { Dropdown } from './Pickers'
+import { Dropdown, PeoplePicker } from './Pickers'
 import { useSetStatus } from './TaskViews'
 import { Avatar, bigDue, Moved, priorityOptions, PrioTag, STATUSES, Tag, TONE } from './ui'
 
@@ -192,23 +192,11 @@ export function TaskDrawer() {
               </dd>
               <dt>{t.assignee}</dt>
               <dd>
-                <Dropdown
-                  value={tk.assigneeId}
-                  options={s.people.filter((p) => p.active || p.id === tk.assigneeId).map((p) => ({ v: p.id, label: p.name, who: p.id }))}
-                  onChange={(v) => patch({ assigneeId: v })}
+                <PeoplePicker
+                  value={tk.assigneeIds}
+                  includeIds={tk.assigneeIds}
+                  onChange={(ids) => patch({ assigneeIds: ids })}
                   label={t.assignee}
-                />
-              </dd>
-              <dt>{t.helpers}</dt>
-              <dd>
-                <Dropdown
-                  value={null}
-                  display={tk.memberIds.length ? tk.memberIds.map((m) => s.person(m)?.name).join('، ') : t.choose}
-                  options={s.people
-                    .filter((p) => p.active && p.id !== tk.assigneeId)
-                    .map((p) => ({ v: p.id, label: (tk.memberIds.includes(p.id) ? '✓ ' : '') + p.name, who: p.id }))}
-                  onChange={(v) => patch({ memberIds: tk.memberIds.includes(v) ? tk.memberIds.filter((m) => m !== v) : [...tk.memberIds, v] })}
-                  label={t.helpers}
                 />
               </dd>
               <dt>{t.priority}</dt>

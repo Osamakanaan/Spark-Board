@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { Project, ProjectDetail, ProjectStatus } from '../../shared/types'
 import { History, MoveDeadlineForm } from '../components/MoveDeadline'
-import { Dropdown } from '../components/Pickers'
+import { Dropdown, PeoplePicker } from '../components/Pickers'
 import { MenuButton } from '../components/Shell'
 import { applyFilters, Seg, Toolbar, useIsPhone, type Filters, type Mode } from '../components/TaskHead'
 import { Board, CalendarView, ListView, PhoneList } from '../components/TaskViews'
@@ -61,10 +61,11 @@ function ProjectTags({ project, max }: { project: Project; max?: number }) {
 
 export function ProjectsPage() {
   const s = useStore()
-  const { t, today } = s
+  const { t, lang, today } = s
   const nav = useNavigate()
   const [status, setStatus] = useState<ProjectStatus | 'all'>('active')
   const list = s.projects.filter((p) => status === 'all' || p.status === status).sort((a, b) => a.due.localeCompare(b.due))
+  const sep = lang === 'ar' ? '، ' : ', '
   return (
     <div className="enter" style={{ display: 'contents' }}>
       <div className="head a" style={{ '--i': 0 } as React.CSSProperties}>
@@ -102,9 +103,15 @@ export function ProjectsPage() {
                 <Moved n={p.moveCount} />
               </span>
               <span className="pf">
-                <Avatars ids={[p.leadId, ...p.memberIds]} />
-                <span style={{ color: 'var(--muted)', fontSize: 13.5, marginInlineStart: 'auto' }}>
-                  {t.lead}: <span style={{ color: 'var(--fg)' }}>{s.person(p.leadId)?.name}</span>
+                <Avatars ids={[...p.leadIds, ...p.memberIds]} />
+                <span style={{ color: 'var(--muted)', fontSize: 13.5, marginInlineStart: 'auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {t.lead}:{' '}
+                  <span style={{ color: 'var(--fg)' }}>
+                    {p.leadIds
+                      .map((id) => s.person(id)?.name)
+                      .filter(Boolean)
+                      .join(sep)}
+                  </span>
                 </span>
               </span>
             </button>
@@ -205,12 +212,7 @@ export function ProjectPage() {
           <div className="pmeta">
             <div>
               {t.lead}
-              <Dropdown
-                value={p.leadId}
-                options={s.people.filter((x) => x.active || x.id === p.leadId).map((x) => ({ v: x.id, label: x.name, who: x.id }))}
-                onChange={(v) => patch({ leadId: v })}
-                label={t.lead}
-              />
+              <PeoplePicker value={p.leadIds} includeIds={p.leadIds} onChange={(ids) => patch({ leadIds: ids })} label={t.lead} />
             </div>
             <div>
               {t.status}

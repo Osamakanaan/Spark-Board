@@ -133,6 +133,49 @@ describe('projects and tasks', () => {
     expect(p).toMatchObject({ taskCount: 2, doneCount: 0, lateCount: 2, moveCount: 1 })
     expect(p.memberIds.sort()).toEqual(['u-admin', 'u-member'])
   })
+
+  it('supports multiple assignees on a task and multiple responsibles on a project', async () => {
+    const pRes = await call(env, '/api/projects', {
+      cookie: admin,
+      body: { name: 'Multi lead project', due: day(10), leadIds: ['u-admin', 'u-member'] },
+    })
+    expect(pRes.status).toBe(201)
+    expect(pRes.json.project.leadId).toBe('u-admin')
+    expect(pRes.json.project.leadIds).toEqual(['u-admin', 'u-member'])
+    expect(pRes.json.project.memberIds).toEqual(expect.arrayContaining(['u-admin', 'u-member']))
+
+    // Update project responsibles and reject empty leadIds
+    expect((await call(env, `/api/projects/${pRes.json.project.id}`, { cookie: admin, method: 'PATCH', body: { leadIds: [] } })).status).toBe(400)
+    const pPatch = await call(env, `/api/projects/${pRes.json.project.id}`, {
+      cookie: admin,
+      method: 'PATCH',
+      body: { leadIds: ['u-member', 'u-admin'] },
+    })
+    expect(pPatch.status).toBe(200)
+    expect(pPatch.json.project.leadId).toBe('u-member')
+    expect(pPatch.json.project.leadIds).toEqual(['u-member', 'u-admin'])
+
+    // Create task with multiple assignees
+    const tRes = await call(env, '/api/tasks', {
+      cookie: admin,
+      body: { title: 'Multi assignee task', projectId: pRes.json.project.id, due: day(5), assigneeIds: ['u-member', 'u-admin'] },
+    })
+    expect(tRes.status).toBe(201)
+    expect(tRes.json.task.assigneeId).toBe('u-member')
+    expect(tRes.json.task.assigneeIds).toEqual(['u-member', 'u-admin'])
+    expect(tRes.json.task.memberIds).toEqual(['u-admin'])
+
+    // Update task assignees and reject empty assigneeIds
+    expect((await call(env, `/api/tasks/${tRes.json.task.id}`, { cookie: admin, method: 'PATCH', body: { assigneeIds: [] } })).status).toBe(400)
+    const tPatch = await call(env, `/api/tasks/${tRes.json.task.id}`, {
+      cookie: admin,
+      method: 'PATCH',
+      body: { assigneeIds: ['u-admin'] },
+    })
+    expect(tPatch.status).toBe(200)
+    expect(tPatch.json.task.assigneeIds).toEqual(['u-admin'])
+    expect(tPatch.json.task.memberIds).toEqual([])
+  })
 })
 
 describe('team and categories', () => {

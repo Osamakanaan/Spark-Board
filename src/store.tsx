@@ -57,7 +57,7 @@ const toTask = (t: TaskDetail | Task): Task => {
   return rest as Task
 }
 
-const cacheKey = (userId: string) => `sb-cache-v1:${userId}`
+const cacheKey = (userId: string) => `sb-cache-v2:${userId}`
 
 function readCache(userId: string): { tasks: Task[]; projects: Project[] } | null {
   try {
@@ -73,7 +73,7 @@ export function clearStoreCache() {
   try {
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
       const k = sessionStorage.key(i)
-      if (k?.startsWith('sb-cache-v1:')) sessionStorage.removeItem(k)
+      if (k?.startsWith('sb-cache-')) sessionStorage.removeItem(k)
     }
   } catch {}
 }

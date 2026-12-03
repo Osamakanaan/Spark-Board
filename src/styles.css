@@ -153,6 +153,8 @@ h1,h2,h3{margin:0;font-weight:500;letter-spacing:-.025em;text-wrap:balance}
 .dd.ghost:hover{background:var(--card-2);color:var(--fg)}
 .dd.ghost .icon:first-child{width:19px;height:19px}
 .dd .sw{width:10px;height:10px;border-radius:3px;flex:none}
+.dd .av{width:24px;height:24px;font-size:11px}
+.dd .avs .av+.av{margin-inline-start:-7px}
 .pop{position:fixed;z-index:80;min-width:220px;max-width:min(320px,calc(100vw - 24px));background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--pop-shadow);padding:6px;transform-origin:top center;animation:pop .22s var(--ease)}
 .pop[hidden]{display:none!important}
 @keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
