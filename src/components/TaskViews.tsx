@@ -1,4 +1,4 @@
-import { CaretLeft, CaretRight, ChatCircleDots, CheckSquare, FolderSimple, Plus } from '@phosphor-icons/react'
+import { CaretLeft, CaretRight, ChatCircleDots, CheckSquare, Flag, FolderSimple, Plus } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { dueState, fromDay, toDay } from '../../shared/dates'
 import type { Task, TaskDetail, TaskStatus } from '../../shared/types'
@@ -43,7 +43,7 @@ function Card({
   const cat = s.category(task.categoryId)
   return (
     <button
-      className={`card a prio-${task.priority} ${s.flash === task.id ? 'flash' : ''}`}
+      className={`card a ${s.flash === task.id ? 'flash' : ''}`}
       style={{ '--i': i } as React.CSSProperties}
       draggable
       onDragStart={(e) => {
@@ -80,6 +80,11 @@ function Card({
       <span className="cf">
         <Avatars ids={[task.assigneeId, ...task.memberIds]} />
         <span className="counts">
+          {task.priority === 'high' && (
+            <span style={{ color: 'var(--late)' }} title={s.t.high} aria-label={s.t.high}>
+              <Flag className="icon" weight="fill" />
+            </span>
+          )}
           <span>
             <ChatCircleDots className="icon" />
             <span className="tnum">{task.commentCount}</span>
