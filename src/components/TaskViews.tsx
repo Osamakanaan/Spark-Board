@@ -5,7 +5,7 @@ import type { Task, TaskDetail, TaskStatus } from '../../shared/types'
 import { api, errCode } from '../lib/api'
 import { fmtMonth } from '../lib/format'
 import { useStore } from '../store'
-import { Avatars, DateChip, Moved, PRIO_RANK, PrioTag, STATUSES, statusName, Tag, TONE } from './ui'
+import { Avatars, DateChip, Moved, PRIO_RANK, STATUSES, statusName, Tag, TONE } from './ui'
 
 export type Sort = 'due' | 'prio' | 'new'
 
@@ -40,9 +40,10 @@ function Card({
   onDragState?: (dragging: boolean) => void
 }) {
   const s = useStore()
+  const cat = s.category(task.categoryId)
   return (
     <button
-      className={`card a ${s.flash === task.id ? 'flash' : ''}`}
+      className={`card a prio-${task.priority} ${s.flash === task.id ? 'flash' : ''}`}
       style={{ '--i': i } as React.CSSProperties}
       draggable
       onDragStart={(e) => {
@@ -60,13 +61,17 @@ function Card({
       onClick={() => s.openTask(task.id)}
     >
       <span className="cb">
-        <span className="tags">
-          <Tag categoryId={task.categoryId} />
-          <PrioTag priority={task.priority} />
-        </span>
         <span className="ct">{task.title}</span>
         {task.description && <span className="cd">{task.description}</span>}
-        {!hideProject && <ProjectLabel id={task.projectId} />}
+        <span className="card-meta">
+          {cat && (
+            <span className="card-cat">
+              <i style={{ background: TONE[cat.tone][2] }} />
+              <span>{cat.name}</span>
+            </span>
+          )}
+          {!hideProject && <ProjectLabel id={task.projectId} />}
+        </span>
         <span className="crow">
           <DateChip due={task.due} done={task.status === 'done'} />
           <Moved n={task.moveCount} />
