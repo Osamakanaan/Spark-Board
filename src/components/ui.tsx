@@ -25,9 +25,11 @@ export const STATUSES: { id: TaskStatus; key: 'todo' | 'doingC' | 'review' | 'do
 ]
 export const statusName = (t: Dict, s: TaskStatus) => t[STATUSES.find((x) => x.id === s)!.key]
 
-export const PROJECT_STATUS: { id: ProjectStatus; key: 'pActive' | 'pHold' | 'pDone'; color: string }[] = [
+export const PROJECT_STATUS: { id: ProjectStatus; key: 'pActive' | 'pComing' | 'pHold' | 'pPostponed' | 'pDone'; color: string }[] = [
   { id: 'active', key: 'pActive', color: '#4f7df0' },
+  { id: 'coming', key: 'pComing', color: '#8a63f0' },
   { id: 'on_hold', key: 'pHold', color: 'var(--muted)' },
+  { id: 'postponed', key: 'pPostponed', color: 'var(--soon)' },
   { id: 'done', key: 'pDone', color: 'var(--ok)' },
 ]
 

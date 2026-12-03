@@ -487,6 +487,7 @@ workRoutes.post('/projects', async (c) => {
   } else if (!(await exists(db, users, leadId))) {
     return fail(c, 'bad_request')
   }
+  const status = oneOf(input.status, PROJECT_STATUSES) ?? 'active'
   const id = newId()
   await db.insert(projects).values({
     id,
@@ -494,6 +495,8 @@ workRoutes.post('/projects', async (c) => {
     description: str(input.description, 5000),
     leadId,
     due: input.due as string,
+    status,
+    doneAt: status === 'done' ? Date.now() : null,
     createdBy: c.get('me').id,
   })
   await setProjectLeads(db, id, extraLeads, leadId)

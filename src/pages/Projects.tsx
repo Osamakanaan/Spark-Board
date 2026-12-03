@@ -63,7 +63,7 @@ export function ProjectsPage() {
   const s = useStore()
   const { t, lang, today } = s
   const nav = useNavigate()
-  const [status, setStatus] = useState<ProjectStatus | 'all'>('active')
+  const [status, setStatus] = useState<ProjectStatus | 'all'>('all')
   const list = s.projects.filter((p) => status === 'all' || p.status === status).sort((a, b) => a.due.localeCompare(b.due))
   const sep = lang === 'ar' ? '، ' : ', '
   return (
@@ -73,7 +73,7 @@ export function ProjectsPage() {
         <h1>{t.projects}</h1>
         <Dropdown
           value={status}
-          options={[...PROJECT_STATUS.map((x) => ({ v: x.id as ProjectStatus | 'all', label: t[x.key], sw: x.color })), { v: 'all', label: t.allProjects }]}
+          options={[{ v: 'all' as ProjectStatus | 'all', label: t.allProjects }, ...PROJECT_STATUS.map((x) => ({ v: x.id as ProjectStatus | 'all', label: t[x.key], sw: x.color }))]}
           onChange={setStatus}
           label={t.status}
         />

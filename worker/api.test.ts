@@ -176,6 +176,25 @@ describe('projects and tasks', () => {
     expect(tPatch.json.task.assigneeIds).toEqual(['u-admin'])
     expect(tPatch.json.task.memberIds).toEqual([])
   })
+
+  it('supports coming and postponed project statuses', async () => {
+    const created = await call(env, '/api/projects', {
+      cookie: admin,
+      body: { name: 'Upcoming launch', due: day(20), status: 'coming' },
+    })
+    expect(created.status).toBe(201)
+    expect(created.json.project.status).toBe('coming')
+
+    const id = created.json.project.id
+    const postponed = await call(env, `/api/projects/${id}`, {
+      cookie: member,
+      method: 'PATCH',
+      body: { status: 'postponed' },
+    })
+    expect(postponed.status).toBe(200)
+    expect(postponed.json.project.status).toBe('postponed')
+    expect(postponed.json.project.doneAt).toBeNull()
+  })
 })
 
 describe('team and categories', () => {

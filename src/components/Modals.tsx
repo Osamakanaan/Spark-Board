@@ -1,12 +1,12 @@
 import { Check, File, HourglassMedium, Paperclip, Plus, Trash, X } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Attachment, Priority, Project, TaskDetail } from '../../shared/types'
+import type { Attachment, Priority, Project, ProjectStatus, TaskDetail } from '../../shared/types'
 import { api, errCode } from '../lib/api'
 import { fmtSize } from '../lib/format'
 import { useStore } from '../store'
 import { DatePicker, Dropdown, PeoplePicker } from './Pickers'
-import { priorityOptions, TONE } from './ui'
+import { priorityOptions, PROJECT_STATUS, TONE } from './ui'
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024
 
@@ -149,6 +149,7 @@ export function NewProjectModal() {
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
   const [leadIds, setLeadIds] = useState<string[]>([s.me.id])
+  const [status, setStatus] = useState<ProjectStatus>('active')
   const [due, setDue] = useState<string | null>(null)
   const [errs, setErrs] = useState<{ n?: boolean; d?: boolean }>({})
   const [busy, setBusy] = useState(false)
@@ -164,7 +165,7 @@ export function NewProjectModal() {
     if (bad.n || bad.d) return
     setBusy(true)
     try {
-      const r = await api<{ project: Project }>(`/projects?today=${today}`, { body: { name: name.trim(), description: desc.trim(), leadIds, due } })
+      const r = await api<{ project: Project }>(`/projects?today=${today}`, { body: { name: name.trim(), description: desc.trim(), leadIds, status, due } })
       s.putProject(r.project)
       s.setNewProject(false)
       s.toast(t.tPCreated)
@@ -210,6 +211,16 @@ export function NewProjectModal() {
               <span className="label">{t.lead}</span>
               <PeoplePicker className="full" value={leadIds} onChange={setLeadIds} label={t.lead} />
             </div>
+          </div>
+          <div className="field">
+            <span className="label">{t.status}</span>
+            <Dropdown
+              className="full"
+              value={status}
+              options={PROJECT_STATUS.map((x) => ({ v: x.id, label: t[x.key], sw: x.color }))}
+              onChange={setStatus}
+              label={t.status}
+            />
           </div>
           <div className="note">
             <HourglassMedium className="icon" />

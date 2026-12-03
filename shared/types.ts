@@ -4,7 +4,7 @@ export type Lang = 'ar' | 'en'
 export type Role = 'admin' | 'member'
 export type TaskStatus = 'todo' | 'doing' | 'review' | 'done'
 export type Priority = 'high' | 'normal' | 'low'
-export type ProjectStatus = 'active' | 'on_hold' | 'done'
+export type ProjectStatus = 'active' | 'coming' | 'on_hold' | 'postponed' | 'done'
 export type Tone = 'blue' | 'pink' | 'green' | 'orange' | 'violet' | 'teal' | 'yellow' | 'grey'
 export const TONES: Tone[] = ['blue', 'pink', 'green', 'orange', 'violet', 'teal', 'yellow', 'grey']
 

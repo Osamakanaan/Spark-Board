@@ -44,7 +44,7 @@ export const categories = sqliteTable('categories', {
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
 })
 
-export const PROJECT_STATUSES = ['active', 'on_hold', 'done'] as const
+export const PROJECT_STATUSES = ['active', 'coming', 'on_hold', 'postponed', 'done'] as const
 export const projects = sqliteTable('projects', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
