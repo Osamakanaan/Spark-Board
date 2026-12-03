@@ -222,7 +222,6 @@ workRoutes.post('/tasks', async (c) => {
         lang === 'ar'
           ? { title: 'مهمة جديدة لك', body: `${me.name}: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-${detail.id}` }
           : { title: 'New task assigned', body: `${me.name}: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-${detail.id}` },
-      me.id,
     ),
   )
   return c.json({ task: detail }, 201)
@@ -299,7 +298,6 @@ workRoutes.patch('/tasks/:id', async (c) => {
           lang === 'ar'
             ? { title: 'أُسنِدت إليك مهمة', body: `${me.name}: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-${detail.id}` }
             : { title: 'Assigned to a task', body: `${me.name}: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-${detail.id}` },
-        me.id,
       ),
     )
   }
@@ -321,7 +319,6 @@ workRoutes.patch('/tasks/:id', async (c) => {
           lang === 'ar'
             ? { title: 'تم إنجاز مهمة', body: `${me.name} أنجز: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-done-${detail.id}` }
             : { title: 'Task completed', body: `${me.name} completed: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-done-${detail.id}` },
-        me.id,
       ),
     )
   }
@@ -346,7 +343,6 @@ workRoutes.post('/tasks/:id/move-deadline', async (c) => {
     db.update(tasks).set({ due: to }).where(eq(tasks.id, id)),
   ])
   const detail = (await taskDetail(db, id))!
-  const me = c.get('me')
   fireAndForget(
     c,
     notifyUsers(
@@ -357,7 +353,6 @@ workRoutes.post('/tasks/:id/move-deadline', async (c) => {
         lang === 'ar'
           ? { title: 'تم تأجيل موعد مهمة', body: `${detail.title} → ${to}`, url: `/tasks?task=${detail.id}`, tag: `task-due-${detail.id}` }
           : { title: 'Task deadline moved', body: `${detail.title} → ${to}`, url: `/tasks?task=${detail.id}`, tag: `task-due-${detail.id}` },
-      me.id,
     ),
   )
   return c.json({ task: detail })
@@ -418,7 +413,6 @@ workRoutes.post('/tasks/:id/comments', async (c) => {
         lang === 'ar'
           ? { title: `تعليق جديد على ${detail.title}`, body: `${me.name}: ${text.slice(0, 120)}`, url: `/tasks?task=${detail.id}`, tag: `task-cmt-${detail.id}` }
           : { title: `New comment on ${detail.title}`, body: `${me.name}: ${text.slice(0, 120)}`, url: `/tasks?task=${detail.id}`, tag: `task-cmt-${detail.id}` },
-      me.id,
     ),
   )
   return c.json({ task: detail }, 201)
@@ -515,7 +509,6 @@ workRoutes.post('/projects', async (c) => {
         lang === 'ar'
           ? { title: 'مشروع جديد لك', body: `${me.name}: ${detail.name}`, url: `/projects/${detail.id}`, tag: `proj-${detail.id}` }
           : { title: 'New project assigned', body: `${me.name}: ${detail.name}`, url: `/projects/${detail.id}`, tag: `proj-${detail.id}` },
-      me.id,
     ),
   )
   return c.json({ project: detail }, 201)
@@ -578,7 +571,6 @@ workRoutes.patch('/projects/:id', async (c) => {
           lang === 'ar'
             ? { title: 'أصبحت مسؤولاً عن مشروع', body: `${me.name}: ${detail.name}`, url: `/projects/${detail.id}`, tag: `proj-${detail.id}` }
             : { title: 'Added as project responsible', body: `${me.name}: ${detail.name}`, url: `/projects/${detail.id}`, tag: `proj-${detail.id}` },
-        me.id,
       ),
     )
   }
@@ -603,7 +595,6 @@ workRoutes.post('/projects/:id/move-deadline', async (c) => {
     db.update(projects).set({ due: to }).where(eq(projects.id, id)),
   ])
   const detail = (await projectDetail(db, id, viewerToday(c)))!
-  const me = c.get('me')
   fireAndForget(
     c,
     notifyUsers(
@@ -614,7 +605,6 @@ workRoutes.post('/projects/:id/move-deadline', async (c) => {
         lang === 'ar'
           ? { title: 'تم تأجيل موعد مشروع', body: `${detail.name} → ${to}`, url: `/projects/${detail.id}`, tag: `proj-due-${detail.id}` }
           : { title: 'Project deadline moved', body: `${detail.name} → ${to}`, url: `/projects/${detail.id}`, tag: `proj-due-${detail.id}` },
-      me.id,
     ),
   )
   return c.json({ project: detail })
