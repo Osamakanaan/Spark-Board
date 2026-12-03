@@ -3,6 +3,7 @@ import { authRoutes, requireSession, sameOriginWrites, type AppEnv } from './aut
 import { fail } from './http'
 import { fileRoutes } from './routes/files'
 import { metaRoutes } from './routes/meta'
+import { pushRoutes } from './routes/push'
 import { workRoutes } from './routes/work'
 
 export const app = new Hono<AppEnv>().basePath('/api')
@@ -23,6 +24,7 @@ app.use('*', requireSession)
 app.route('/', metaRoutes)
 app.route('/', workRoutes)
 app.route('/', fileRoutes)
+app.route('/', pushRoutes)
 app.notFound((c) => fail(c, 'not_found', 404))
 app.onError((err, c) => {
   console.error(err)

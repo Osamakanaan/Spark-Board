@@ -1,6 +1,6 @@
 import { asc, eq, ne, and } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { categories, projects, sessions, tasks, users } from '../../db/schema'
+import { categories, projects, pushSubscriptions, sessions, tasks, users } from '../../db/schema'
 import { TONES, type Bootstrap, type Category, type Person } from '../../shared/types'
 import { photoUrl, requireAdmin, toMe, type AppEnv } from '../auth'
 import { getDb, newId } from '../db'
@@ -92,7 +92,10 @@ metaRoutes.patch('/people/:id', requireAdmin, async (c) => {
   if (role && id !== c.get('me').id) set.role = role
   if (typeof input.active === 'boolean' && id !== c.get('me').id) set.active = input.active
   if (Object.keys(set).length) await db.update(users).set(set).where(eq(users.id, id))
-  if (set.active === false) await db.delete(sessions).where(eq(sessions.userId, id))
+  if (set.active === false) {
+    await db.delete(sessions).where(eq(sessions.userId, id))
+    await db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, id))
+  }
   const row = await db.select().from(users).where(eq(users.id, id)).get()
   return c.json({ person: toPerson(row!) })
 })

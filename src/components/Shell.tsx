@@ -1,5 +1,7 @@
 import {
+  Bell,
   CalendarDots,
+  DownloadSimple,
   FolderSimple,
   GlobeSimple,
   House,
@@ -18,6 +20,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { dueState } from '../../shared/dates'
 import { TONES, type Category, type Tone } from '../../shared/types'
 import { api, errCode } from '../lib/api'
+import { canPromptInstall, isStandalone, onInstallChange, promptInstall } from '../lib/pwa'
 import { useStore } from '../store'
 import { Avatar, Spark, TONE } from './ui'
 
@@ -60,6 +63,9 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
   const editRef = useRef<HTMLInputElement>(null)
   const nav = useNavigate()
   const admin = s.me.role === 'admin'
+  const [canInstall, setCanInstall] = useState(canPromptInstall)
+
+  useEffect(() => onInstallChange(() => setCanInstall(canPromptInstall())), [])
 
   useEffect(() => {
     if (adding) setTimeout(() => nameRef.current?.focus(), 0)
@@ -331,6 +337,19 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
       </div>
 
       <div className="side-foot">
+        {canInstall && !isStandalone() && (
+          <button
+            type="button"
+            className="sbtn primary"
+            style={{ justifyContent: 'center' }}
+            onClick={() => {
+              promptInstall().catch(() => {})
+            }}
+          >
+            <DownloadSimple className="icon" weight="bold" />
+            {t.installApp}
+          </button>
+        )}
         <Link className="side-me" to="/team">
           <Avatar id={s.me.id} />
           <div className="side-me-info">
@@ -342,6 +361,17 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
           <button className="sbtn" onClick={() => s.setLang(s.lang === 'ar' ? 'en' : 'ar')}>
             <GlobeSimple className="icon" />
             {t.langSwitch}
+          </button>
+          <button
+            className="sbtn"
+            onClick={() => {
+              nav('/team')
+              onClose()
+            }}
+            aria-label={t.notifications}
+            title={t.notifications}
+          >
+            <Bell className="icon" />
           </button>
           <button className="sbtn" onClick={toggleTheme} aria-label={t.theme} title={t.theme}>
             <Moon className="icon" />

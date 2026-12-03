@@ -384,3 +384,25 @@ describe('photos, attachments and file serving', () => {
     expect((await call(env, doneAtt.url, { cookie: admin })).status).toBe(404)
   })
 })
+
+describe('web push subscriptions', () => {
+  it('stores and removes push subscriptions for the signed-in user', async () => {
+    expect((await call(env, '/api/push/key')).status).toBe(401)
+    const keyRes = await call(env, '/api/push/key', { cookie: member })
+    expect(keyRes.status).toBe(200)
+    expect('publicKey' in keyRes.json).toBe(true)
+
+    const bad = await call(env, '/api/push/subscribe', { cookie: member, body: { endpoint: 'http://insecure.test', keys: { p256dh: 'a', auth: 'b' } } })
+    expect(bad.status).toBe(400)
+
+    const subBody = {
+      endpoint: 'https://push.example.test/sub-1',
+      keys: { p256dh: 'BOr7fakePublicKeyForTest', auth: 'fakeAuthSecret' },
+    }
+    expect((await call(env, '/api/push/subscribe', { cookie: member, body: subBody })).status).toBe(200)
+    // Re-subscribing same endpoint updates cleanly
+    expect((await call(env, '/api/push/subscribe', { cookie: member, body: subBody })).status).toBe(200)
+    // Unsubscribe removes it
+    expect((await call(env, '/api/push/subscribe', { cookie: member, method: 'DELETE', body: { endpoint: subBody.endpoint } })).status).toBe(200)
+  })
+})

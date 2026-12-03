@@ -4,7 +4,10 @@ import '@fontsource/inter-tight/600.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { initPwa } from './lib/pwa'
 import './styles.css'
+
+initPwa()
 
 try {
   const theme = localStorage.getItem('sb-theme')

@@ -1,5 +1,5 @@
 import { Plus } from '@phosphor-icons/react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { MenuButton } from '../components/Shell'
 import { applyFilters, Seg, Toolbar, useIsPhone, type Filters, type Mode } from '../components/TaskHead'
@@ -24,6 +24,15 @@ export default function Tasks() {
     else next.delete(k)
     setParams(next, { replace: true })
   }
+
+  const deepTask = params.get('task')
+  useEffect(() => {
+    if (!deepTask) return
+    s.openTask(deepTask)
+    const next = new URLSearchParams(params)
+    next.delete('task')
+    setParams(next, { replace: true })
+  }, [deepTask]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="enter" style={{ display: 'contents' }} key={`${cat}`}>

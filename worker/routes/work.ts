@@ -20,6 +20,7 @@ import type { Attachment, Move, Project, ProjectDetail, Task, TaskDetail } from 
 import type { AppEnv } from '../auth'
 import { getDb, newId, type Db } from '../db'
 import { fail, oneOf, readBody, str } from '../http'
+import { fireAndForget, notifyUsers } from '../push'
 
 export const workRoutes = new Hono<AppEnv>()
 
@@ -210,7 +211,21 @@ workRoutes.post('/tasks', async (c) => {
     const items = input.checklist.map((x) => str(x, 300)).filter(Boolean).slice(0, 50)
     if (items.length) await db.insert(checklistItems).values(items.map((text, position) => ({ id: newId(), taskId: id, text, position })))
   }
-  return c.json({ task: await taskDetail(db, id) }, 201)
+  const detail = (await taskDetail(db, id))!
+  fireAndForget(
+    c,
+    notifyUsers(
+      db,
+      c.env,
+      detail.assigneeIds,
+      (lang) =>
+        lang === 'ar'
+          ? { title: 'مهمة جديدة لك', body: `${me.name}: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-${detail.id}` }
+          : { title: 'New task assigned', body: `${me.name}: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-${detail.id}` },
+      me.id,
+    ),
+  )
+  return c.json({ task: detail }, 201)
 })
 
 workRoutes.get('/tasks/:id', async (c) => {
@@ -260,6 +275,9 @@ workRoutes.patch('/tasks/:id', async (c) => {
     if (input.projectId !== null && !(await exists(db, projects, input.projectId))) return fail(c, 'bad_request')
     set.projectId = input.projectId as string | null
   }
+  const prevMembers = await db.select({ userId: taskMembers.userId }).from(taskMembers).where(eq(taskMembers.taskId, id)).all()
+  const prevAssignees = new Set([task.assigneeId, ...prevMembers.map((m) => m.userId)])
+
   if (Object.keys(set).length) await db.update(tasks).set(set).where(eq(tasks.id, id))
   const assignee = set.assigneeId ?? task.assigneeId
   if (nextMembers !== undefined) await setMembers(db, id, nextMembers, assignee)
@@ -267,7 +285,47 @@ workRoutes.patch('/tasks/:id', async (c) => {
     // The new assignee is no longer a helper on their own task.
     await db.delete(taskMembers).where(and(eq(taskMembers.taskId, id), eq(taskMembers.userId, set.assigneeId)))
   }
-  return c.json({ task: await taskDetail(db, id) })
+  const detail = (await taskDetail(db, id))!
+  const me = c.get('me')
+  const added = detail.assigneeIds.filter((u) => !prevAssignees.has(u))
+  if (added.length) {
+    fireAndForget(
+      c,
+      notifyUsers(
+        db,
+        c.env,
+        added,
+        (lang) =>
+          lang === 'ar'
+            ? { title: 'أُسنِدت إليك مهمة', body: `${me.name}: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-${detail.id}` }
+            : { title: 'Assigned to a task', body: `${me.name}: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-${detail.id}` },
+        me.id,
+      ),
+    )
+  }
+  if (set.status === 'done') {
+    const projectLeadIds: string[] = []
+    if (detail.projectId) {
+      const proj = await db.select({ leadId: projects.leadId }).from(projects).where(eq(projects.id, detail.projectId)).get()
+      if (proj) projectLeadIds.push(proj.leadId)
+      const extra = await db.select({ userId: projectLeads.userId }).from(projectLeads).where(eq(projectLeads.projectId, detail.projectId)).all()
+      for (const e of extra) projectLeadIds.push(e.userId)
+    }
+    fireAndForget(
+      c,
+      notifyUsers(
+        db,
+        c.env,
+        [...detail.assigneeIds, detail.createdBy, ...projectLeadIds],
+        (lang) =>
+          lang === 'ar'
+            ? { title: 'تم إنجاز مهمة', body: `${me.name} أنجز: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-done-${detail.id}` }
+            : { title: 'Task completed', body: `${me.name} completed: ${detail.title}`, url: `/tasks?task=${detail.id}`, tag: `task-done-${detail.id}` },
+        me.id,
+      ),
+    )
+  }
+  return c.json({ task: detail })
 })
 
 workRoutes.post('/tasks/:id/move-deadline', async (c) => {
@@ -287,7 +345,22 @@ workRoutes.post('/tasks/:id/move-deadline', async (c) => {
     db.insert(deadlineMoves).values({ id: newId(), taskId: id, fromDate: task.due, toDate: to, reason, userId: c.get('me').id }),
     db.update(tasks).set({ due: to }).where(eq(tasks.id, id)),
   ])
-  return c.json({ task: await taskDetail(db, id) })
+  const detail = (await taskDetail(db, id))!
+  const me = c.get('me')
+  fireAndForget(
+    c,
+    notifyUsers(
+      db,
+      c.env,
+      [...detail.assigneeIds, detail.createdBy],
+      (lang) =>
+        lang === 'ar'
+          ? { title: 'تم تأجيل موعد مهمة', body: `${detail.title} → ${to}`, url: `/tasks?task=${detail.id}`, tag: `task-due-${detail.id}` }
+          : { title: 'Task deadline moved', body: `${detail.title} → ${to}`, url: `/tasks?task=${detail.id}`, tag: `task-due-${detail.id}` },
+      me.id,
+    ),
+  )
+  return c.json({ task: detail })
 })
 
 workRoutes.post('/tasks/:id/checklist', async (c) => {
@@ -333,7 +406,22 @@ workRoutes.post('/tasks/:id/comments', async (c) => {
   const db = getDb(c.env.DB)
   if (!(await db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, id)).get())) return fail(c, 'not_found', 404)
   await db.insert(comments).values({ id: newId(), taskId: id, userId: c.get('me').id, body: text })
-  return c.json({ task: await taskDetail(db, id) }, 201)
+  const detail = (await taskDetail(db, id))!
+  const me = c.get('me')
+  fireAndForget(
+    c,
+    notifyUsers(
+      db,
+      c.env,
+      [...detail.assigneeIds, detail.createdBy],
+      (lang) =>
+        lang === 'ar'
+          ? { title: `تعليق جديد على ${detail.title}`, body: `${me.name}: ${text.slice(0, 120)}`, url: `/tasks?task=${detail.id}`, tag: `task-cmt-${detail.id}` }
+          : { title: `New comment on ${detail.title}`, body: `${me.name}: ${text.slice(0, 120)}`, url: `/tasks?task=${detail.id}`, tag: `task-cmt-${detail.id}` },
+      me.id,
+    ),
+  )
+  return c.json({ task: detail }, 201)
 })
 
 // ---------------------------------------------------------------- projects
@@ -415,7 +503,22 @@ workRoutes.post('/projects', async (c) => {
     createdBy: c.get('me').id,
   })
   await setProjectLeads(db, id, extraLeads, leadId)
-  return c.json({ project: await projectDetail(db, id, viewerToday(c)) }, 201)
+  const detail = (await projectDetail(db, id, viewerToday(c)))!
+  const me = c.get('me')
+  fireAndForget(
+    c,
+    notifyUsers(
+      db,
+      c.env,
+      detail.leadIds,
+      (lang) =>
+        lang === 'ar'
+          ? { title: 'مشروع جديد لك', body: `${me.name}: ${detail.name}`, url: `/projects/${detail.id}`, tag: `proj-${detail.id}` }
+          : { title: 'New project assigned', body: `${me.name}: ${detail.name}`, url: `/projects/${detail.id}`, tag: `proj-${detail.id}` },
+      me.id,
+    ),
+  )
+  return c.json({ project: detail }, 201)
 })
 
 workRoutes.get('/projects/:id', async (c) => {
@@ -452,13 +555,34 @@ workRoutes.patch('/projects/:id', async (c) => {
     set.status = status
     set.doneAt = status === 'done' ? Date.now() : null
   }
+  const prevLeadRows = await db.select({ userId: projectLeads.userId }).from(projectLeads).where(eq(projectLeads.projectId, id)).all()
+  const prevLeads = new Set([project.leadId, ...prevLeadRows.map((l) => l.userId)])
+
   if (Object.keys(set).length) await db.update(projects).set(set).where(eq(projects.id, id))
   const primaryLead = set.leadId ?? project.leadId
   if (nextLeads !== undefined) await setProjectLeads(db, id, nextLeads, primaryLead)
   else if (set.leadId) {
     await db.delete(projectLeads).where(and(eq(projectLeads.projectId, id), eq(projectLeads.userId, set.leadId)))
   }
-  return c.json({ project: await projectDetail(db, id, viewerToday(c)) })
+  const detail = (await projectDetail(db, id, viewerToday(c)))!
+  const me = c.get('me')
+  const added = detail.leadIds.filter((u) => !prevLeads.has(u))
+  if (added.length) {
+    fireAndForget(
+      c,
+      notifyUsers(
+        db,
+        c.env,
+        added,
+        (lang) =>
+          lang === 'ar'
+            ? { title: 'أصبحت مسؤولاً عن مشروع', body: `${me.name}: ${detail.name}`, url: `/projects/${detail.id}`, tag: `proj-${detail.id}` }
+            : { title: 'Added as project responsible', body: `${me.name}: ${detail.name}`, url: `/projects/${detail.id}`, tag: `proj-${detail.id}` },
+        me.id,
+      ),
+    )
+  }
+  return c.json({ project: detail })
 })
 
 workRoutes.post('/projects/:id/move-deadline', async (c) => {
@@ -478,5 +602,20 @@ workRoutes.post('/projects/:id/move-deadline', async (c) => {
     db.insert(deadlineMoves).values({ id: newId(), projectId: id, fromDate: project.due, toDate: to, reason, userId: c.get('me').id }),
     db.update(projects).set({ due: to }).where(eq(projects.id, id)),
   ])
-  return c.json({ project: await projectDetail(db, id, viewerToday(c)) })
+  const detail = (await projectDetail(db, id, viewerToday(c)))!
+  const me = c.get('me')
+  fireAndForget(
+    c,
+    notifyUsers(
+      db,
+      c.env,
+      detail.leadIds,
+      (lang) =>
+        lang === 'ar'
+          ? { title: 'تم تأجيل موعد مشروع', body: `${detail.name} → ${to}`, url: `/projects/${detail.id}`, tag: `proj-due-${detail.id}` }
+          : { title: 'Project deadline moved', body: `${detail.name} → ${to}`, url: `/projects/${detail.id}`, tag: `proj-due-${detail.id}` },
+      me.id,
+    ),
+  )
+  return c.json({ project: detail })
 })

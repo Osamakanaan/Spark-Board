@@ -1,11 +1,23 @@
-import { Camera, Plus, Trash } from '@phosphor-icons/react'
-import { useRef, useState } from 'react'
+import { Bell, BellSlash, Camera, DownloadSimple, PaperPlaneTilt, Plus, Trash } from '@phosphor-icons/react'
+import { useEffect, useRef, useState } from 'react'
 import { dueState } from '../../shared/dates'
 import type { Me, Person, Role } from '../../shared/types'
 import { Dropdown } from '../components/Pickers'
 import { MenuButton } from '../components/Shell'
 import { Avatar } from '../components/ui'
 import { api, errCode } from '../lib/api'
+import {
+  canPromptInstall,
+  disablePush,
+  enablePush,
+  getPushSubscription,
+  isIosSafari,
+  isStandalone,
+  onInstallChange,
+  promptInstall,
+  pushSupported,
+  sendTestPush,
+} from '../lib/pwa'
 import { useStore } from '../store'
 
 const COLORS = ['#ff7a1a', '#4f7df0', '#e2508f', '#22b07a', '#8a63f0', '#1fa7b8', '#e8b400', '#5b5b66']
@@ -201,6 +213,101 @@ function MyAccount() {
   )
 }
 
+function NotificationsPanel() {
+  const s = useStore()
+  const { t } = s
+  const [subbed, setSubbed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [canInstall, setCanInstall] = useState(canPromptInstall)
+  const supported = pushSupported()
+  const standalone = isStandalone()
+  const iosNeedsInstall = isIosSafari() && !standalone
+
+  useEffect(() => {
+    getPushSubscription()
+      .then((sub) => setSubbed(!!sub))
+      .catch(() => {})
+    return onInstallChange(() => setCanInstall(canPromptInstall()))
+  }, [])
+
+  const togglePush = async () => {
+    setBusy(true)
+    try {
+      if (subbed) {
+        await disablePush()
+        setSubbed(false)
+        s.toast(t.notifOff)
+      } else {
+        const res = await enablePush()
+        if (res === 'ok') {
+          setSubbed(true)
+          s.toast(t.notifOn)
+        } else if (res === 'denied') {
+          s.toast(t.notifDenied)
+        } else {
+          s.toast(t.notifUnsupported)
+        }
+      }
+    } catch (e) {
+      s.toast(t.errors[errCode(e)])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const testPush = async () => {
+    setBusy(true)
+    try {
+      await sendTestPush()
+      s.toast(t.notifTestSent)
+    } catch (e) {
+      s.toast(t.errors[errCode(e)])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="panel a" style={{ maxWidth: 820 }}>
+      <div className="panel-h">
+        <h2>{t.notifications}</h2>
+      </div>
+      <p style={{ margin: 0, color: 'var(--fg-2)', fontSize: 14.5 }}>{t.notifDesc}</p>
+      {iosNeedsInstall && (
+        <div className="note" style={{ color: 'var(--fg-2)' }}>
+          <span>{t.notifIosHint}</span>
+        </div>
+      )}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {supported && (
+          <button type="button" className={`pillbtn sm ${subbed ? 'line' : 'accent'}`} disabled={busy} onClick={togglePush}>
+            {subbed ? <BellSlash className="icon" /> : <Bell className="icon" weight="fill" />}
+            {subbed ? t.disableNotif : t.enableNotif}
+          </button>
+        )}
+        {supported && subbed && (
+          <button type="button" className="pillbtn sm line" disabled={busy} onClick={testPush}>
+            <PaperPlaneTilt className="icon" />
+            {t.testNotif}
+          </button>
+        )}
+        {canInstall && !standalone && (
+          <button
+            type="button"
+            className="pillbtn sm dark"
+            onClick={() => {
+              promptInstall().catch(() => {})
+            }}
+          >
+            <DownloadSimple className="icon" weight="bold" />
+            {t.installApp}
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function RowPhotoButton({ personId }: { personId: string }) {
   const s = useStore()
   const { t } = s
@@ -326,6 +433,7 @@ export default function Team() {
         </div>
       </section>
       <MyAccount />
+      <NotificationsPanel />
     </div>
   )
 }

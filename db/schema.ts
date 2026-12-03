@@ -158,3 +158,17 @@ export const taskAttachments = sqliteTable(
   },
   (t) => [index('attachments_task').on(t.taskId)],
 )
+
+/** Web Push subscriptions per user/device. */
+export const pushSubscriptions = sqliteTable(
+  'push_subscriptions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => users.id),
+    endpoint: text('endpoint').notNull().unique(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    createdAt: integer('created_at').notNull().default(now),
+  },
+  (t) => [index('push_user').on(t.userId)],
+)
