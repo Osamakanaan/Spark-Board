@@ -28,7 +28,17 @@ function ProjectLabel({ id }: { id: string | null }) {
   )
 }
 
-function Card({ task, i, hideProject }: { task: Task; i: number; hideProject?: boolean }) {
+function Card({
+  task,
+  i,
+  hideProject,
+  onDragState,
+}: {
+  task: Task
+  i: number
+  hideProject?: boolean
+  onDragState?: (dragging: boolean) => void
+}) {
   const s = useStore()
   return (
     <button
@@ -39,10 +49,12 @@ function Card({ task, i, hideProject }: { task: Task; i: number; hideProject?: b
         e.dataTransfer.effectAllowed = 'move'
         e.dataTransfer.setData('text/plain', task.id)
         const el = e.currentTarget
+        onDragState?.(true)
         requestAnimationFrame(() => el.classList.add('dragging'))
       }}
       onDragEnd={(e) => {
         e.currentTarget.classList.remove('dragging')
+        onDragState?.(false)
         document.querySelectorAll('.col.over').forEach((x) => x.classList.remove('over'))
       }}
       onClick={() => s.openTask(task.id)}
@@ -105,8 +117,19 @@ export function Board({ tasks, sort, newDefaults, hideProject }: { tasks: Task[]
   const s = useStore()
   const setStatus = useSetStatus()
   const srt = sorter(sort)
+  const [dragging, setDragging] = useState(false)
+
+  const onBoardDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    const el = e.currentTarget
+    if (el.scrollWidth <= el.clientWidth) return
+    const rect = el.getBoundingClientRect()
+    const edge = 72
+    if (e.clientX < rect.left + edge) el.scrollLeft -= 16
+    else if (e.clientX > rect.right - edge) el.scrollLeft += 16
+  }
+
   return (
-    <div className="board">
+    <div className={`board ${dragging ? 'dragging' : ''}`} onDragOver={onBoardDragOver}>
       {STATUSES.map((st, ci) => {
         const items = tasks.filter((x) => x.status === st.id).sort(srt)
         return (
@@ -124,6 +147,7 @@ export function Board({ tasks, sort, newDefaults, hideProject }: { tasks: Task[]
             onDrop={(e) => {
               e.preventDefault()
               e.currentTarget.classList.remove('over')
+              setDragging(false)
               const task = tasks.find((x) => x.id === e.dataTransfer.getData('text/plain'))
               if (task) setStatus(task, st.id)
             }}
@@ -137,7 +161,7 @@ export function Board({ tasks, sort, newDefaults, hideProject }: { tasks: Task[]
               )}
             </div>
             {items.length ? (
-              items.map((x, k) => <Card key={x.id} task={x} i={ci + k + 3} hideProject={hideProject} />)
+              items.map((x, k) => <Card key={x.id} task={x} i={ci + k + 3} hideProject={hideProject} onDragState={setDragging} />)
             ) : (
               <div className="empty a" style={{ '--i': ci + 3 } as React.CSSProperties}>
                 {s.t.empty}
