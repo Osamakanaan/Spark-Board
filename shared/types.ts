@@ -9,7 +9,17 @@ export type Tone = 'blue' | 'pink' | 'green' | 'orange' | 'violet' | 'teal' | 'y
 export const TONES: Tone[] = ['blue', 'pink', 'green', 'orange', 'violet', 'teal', 'yellow', 'grey']
 
 export type Me = { id: string; email: string; name: string; role: Role; color: string; lang: Lang; photoUrl: string | null }
-export type Person = { id: string; name: string; email: string; role: Role; color: string; active: boolean; photoUrl: string | null }
+export type Person = {
+  id: string
+  name: string
+  email: string
+  role: Role
+  color: string
+  active: boolean
+  photoUrl: string | null
+  /** Epoch ms; only included in responses for admins. */
+  lastSeenAt?: number | null
+}
 export type Category = { id: string; name: string; tone: Tone; position: number; active: boolean }
 
 export type Move = { id: string; fromDate: string; toDate: string; reason: string; userId: string; createdAt: number }

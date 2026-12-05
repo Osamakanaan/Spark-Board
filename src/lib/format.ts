@@ -1,5 +1,6 @@
 import { fromDay } from '../../shared/dates'
 import type { Lang } from '../../shared/types'
+import type { Dict } from '../i18n'
 
 /** Western digits in both languages. */
 const loc = (lang: Lang) => (lang === 'ar' ? 'ar-u-nu-latn' : 'en-GB')
@@ -19,4 +20,25 @@ export const fmtWeekday = (lang: Lang, d: string | Date) =>
 
 export function fmtSize(bytes: number): string {
   return bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+export const fmtDateTime = (lang: Lang, d: number) =>
+  new Date(d).toLocaleString(loc(lang), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+const ONLINE_MS = 5 * 60_000
+
+export const isRecentlySeen = (ts: number | null | undefined, now = Date.now()) => ts != null && now - ts < ONLINE_MS
+
+export function fmtLastSeen(lang: Lang, t: Dict, ts: number | null | undefined, now = Date.now()): string {
+  if (ts == null) return t.seenNever
+  const diff = Math.max(0, now - ts)
+  if (diff < ONLINE_MS) return t.seenNow
+  const min = Math.floor(diff / 60_000)
+  if (min < 60) return t.seenMin(min)
+  const hr = Math.floor(diff / 3_600_000)
+  if (hr < 24) return t.seenHour(hr)
+  const days = Math.floor(diff / 86_400_000)
+  if (days < 7) return t.seenDay(days)
+  const sameYear = new Date(ts).getFullYear() === new Date(now).getFullYear()
+  return t.seenDate(sameYear ? fmtShort(lang, ts) : fmtMid(lang, ts))
 }

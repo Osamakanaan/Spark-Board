@@ -203,7 +203,7 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
       putTask,
       reloadProjects,
       putProject: (p) => setProjects((list) => (list.some((x) => x.id === p.id) ? list.map((x) => (x.id === p.id ? p : x)) : [...list, p])),
-      setBoot: (fn) => setBootState(fn),
+      setBoot: setBootState,
       removeCategory,
       openTaskId,
       openTask: setOpenTaskId,

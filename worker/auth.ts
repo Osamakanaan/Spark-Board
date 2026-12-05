@@ -14,6 +14,7 @@ export const COOKIE = 'sb_session'
 const SESSION_MS = 30 * 86_400_000
 const MAX_FAILS = 5
 const LOCK_MS = 15 * 60_000
+const LAST_SEEN_THROTTLE_MS = 60_000
 
 export const photoUrl = (key: string | null) => (key ? `/api/files/${key}` : null)
 
@@ -48,6 +49,10 @@ export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
     .where(and(eq(sessions.id, await tokenId(token)), gt(sessions.expiresAt, Date.now()), eq(users.active, true)))
     .get()
   if (!row) return fail(c, 'unauthorized', 401)
+  const now = Date.now()
+  if (row.user.lastSeenAt === null || now - row.user.lastSeenAt >= LAST_SEEN_THROTTLE_MS) {
+    await db.update(users).set({ lastSeenAt: now }).where(eq(users.id, row.user.id))
+  }
   c.set('me', toMe(row.user))
   await next()
 }
@@ -79,7 +84,7 @@ authRoutes.post('/login', async (c) => {
     return fail(c, 'invalid_login', 401)
   }
 
-  await db.update(users).set({ failedLogins: 0, lockedUntil: null }).where(eq(users.id, user.id))
+  await db.update(users).set({ failedLogins: 0, lockedUntil: null, lastSeenAt: Date.now() }).where(eq(users.id, user.id))
   const token = newToken()
   await db.insert(sessions).values({ id: await tokenId(token), userId: user.id, expiresAt: Date.now() + SESSION_MS })
   setCookie(c, COOKIE, token, {

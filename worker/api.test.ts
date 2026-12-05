@@ -250,6 +250,31 @@ describe('team and categories', () => {
     await call(env, `/api/people/${id}`, { cookie: admin, method: 'PATCH', body: { active: false } })
     expect((await call(env, '/api/bootstrap', { cookie: lina })).status).toBe(401)
   })
+  it('tracks lastSeenAt and exposes it only to admins', async () => {
+    const memberBoot = await call(env, '/api/bootstrap', { cookie: member })
+    expect(memberBoot.status).toBe(200)
+    for (const p of memberBoot.json.people) {
+      expect('lastSeenAt' in p).toBe(false)
+    }
+
+    const adminBoot = await call(env, '/api/bootstrap', { cookie: admin })
+    expect(adminBoot.status).toBe(200)
+    const adminPerson = adminBoot.json.people.find((p: any) => p.id === 'u-admin')
+    const memberPerson = adminBoot.json.people.find((p: any) => p.id === 'u-member')
+    const offPerson = adminBoot.json.people.find((p: any) => p.id === 'u-off')
+    expect(adminPerson.lastSeenAt).toBeTypeOf('number')
+    expect(memberPerson.lastSeenAt).toBeTypeOf('number')
+    expect(offPerson.lastSeenAt).toBeNull()
+
+    // Backdate member's last_seen_at beyond the throttle window, then make an authenticated request
+    const oldTs = Date.now() - 120_000
+    await env.DB.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').bind(oldTs, 'u-member').run()
+    expect((await call(env, '/api/bootstrap', { cookie: member })).status).toBe(200)
+
+    const afterBoot = await call(env, '/api/bootstrap', { cookie: admin })
+    const updatedMember = afterBoot.json.people.find((p: any) => p.id === 'u-member')
+    expect(updatedMember.lastSeenAt).toBeGreaterThan(oldTs)
+  })
 })
 
 describe('photos, attachments and file serving', () => {

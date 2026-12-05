@@ -20,6 +20,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { dueState } from '../../shared/dates'
 import { TONES, type Category, type Tone } from '../../shared/types'
 import { api, errCode } from '../lib/api'
+import { fmtDateTime, fmtLastSeen, isRecentlySeen } from '../lib/format'
 import { canPromptInstall, isStandalone, onInstallChange, promptInstall } from '../lib/pwa'
 import { useStore } from '../store'
 import { Avatar, Spark, TONE } from './ui'
@@ -64,8 +65,14 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
   const nav = useNavigate()
   const admin = s.me.role === 'admin'
   const [canInstall, setCanInstall] = useState(canPromptInstall)
+  const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => onInstallChange(() => setCanInstall(canPromptInstall())), [])
+  useEffect(() => {
+    if (!admin) return
+    const id = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(id)
+  }, [admin])
 
   useEffect(() => {
     if (adding) setTimeout(() => nameRef.current?.focus(), 0)
@@ -329,6 +336,15 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
                         </>
                       )}
                     </small>
+                    {admin && p.lastSeenAt !== undefined && (
+                      <small
+                        className={`tnum seen ${isRecentlySeen(p.lastSeenAt, now) ? 'on' : ''}`}
+                        title={p.lastSeenAt ? fmtDateTime(s.lang, p.lastSeenAt) : undefined}
+                      >
+                        {isRecentlySeen(p.lastSeenAt, now) && <span className="seen-dot" aria-hidden="true" />}
+                        {fmtLastSeen(s.lang, t, p.lastSeenAt, now)}
+                      </small>
+                    )}
                   </div>
                 </div>
               )

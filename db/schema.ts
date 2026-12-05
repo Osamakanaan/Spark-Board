@@ -23,6 +23,7 @@ export const users = sqliteTable('users', {
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
   failedLogins: integer('failed_logins').notNull().default(0),
   lockedUntil: integer('locked_until'),
+  lastSeenAt: integer('last_seen_at'),
   createdAt: integer('created_at').notNull().default(now),
 })
 

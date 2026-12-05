@@ -1,11 +1,12 @@
 import { Bell, BellSlash, Camera, DownloadSimple, PaperPlaneTilt, Plus, Trash } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { dueState } from '../../shared/dates'
-import type { Me, Person, Role } from '../../shared/types'
+import type { Bootstrap, Me, Person, Role } from '../../shared/types'
 import { Dropdown } from '../components/Pickers'
 import { MenuButton } from '../components/Shell'
 import { Avatar } from '../components/ui'
 import { api, errCode } from '../lib/api'
+import { fmtDateTime, fmtLastSeen, isRecentlySeen } from '../lib/format'
 import {
   canPromptInstall,
   disablePush,
@@ -353,9 +354,25 @@ function RowPhotoButton({ personId }: { personId: string }) {
 
 export default function Team() {
   const s = useStore()
-  const { t, today } = s
+  const { t, today, setBoot } = s
   const [adding, setAdding] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
   const admin = s.me.role === 'admin'
+
+  useEffect(() => {
+    if (!admin) return
+    let active = true
+    api<Bootstrap>('/bootstrap')
+      .then((b) => {
+        if (active) setBoot((prev) => ({ ...prev, people: b.people }))
+      })
+      .catch(() => {})
+    const id = setInterval(() => setNow(Date.now()), 60_000)
+    return () => {
+      active = false
+      clearInterval(id)
+    }
+  }, [admin, setBoot])
 
   const change = async (p: Person, body: Partial<Pick<Person, 'role' | 'active'>>) => {
     try {
@@ -401,6 +418,15 @@ export default function Team() {
                     {t.openTasks(open.length)}
                     {late > 0 && <span style={{ color: 'var(--late)' }}> · {t.lateTasks(late)}</span>}
                   </small>
+                  {admin && p.lastSeenAt !== undefined && (
+                    <small
+                      className={`tnum seen ${isRecentlySeen(p.lastSeenAt, now) ? 'on' : ''}`}
+                      title={p.lastSeenAt ? fmtDateTime(s.lang, p.lastSeenAt) : undefined}
+                    >
+                      {isRecentlySeen(p.lastSeenAt, now) && <span className="seen-dot" aria-hidden="true" />}
+                      {fmtLastSeen(s.lang, t, p.lastSeenAt, now)}
+                    </small>
+                  )}
                 </span>
                 <span className="prow2-act">
                   <span className="role">

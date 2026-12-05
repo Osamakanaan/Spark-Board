@@ -69,7 +69,7 @@ async function uploadPhoto(c: Context<AppEnv>) {
   const [updated] = await db.update(users).set({ photoKey: key }).where(eq(users.id, id)).returning()
   if (user.photoKey) await c.env.FILES.delete(user.photoKey)
 
-  return c.json({ person: toPerson(updated!), photoUrl: photoUrl(key) })
+  return c.json({ person: toPerson(updated!, me.role === 'admin'), photoUrl: photoUrl(key) })
 }
 
 fileRoutes.put('/users/:id/photo', uploadPhoto)
@@ -87,9 +87,9 @@ fileRoutes.delete('/users/:id/photo', async (c) => {
   if (user.photoKey) {
     await c.env.FILES.delete(user.photoKey)
     const [updated] = await db.update(users).set({ photoKey: null }).where(eq(users.id, id)).returning()
-    return c.json({ person: toPerson(updated!), photoUrl: null })
+    return c.json({ person: toPerson(updated!, me.role === 'admin'), photoUrl: null })
   }
-  return c.json({ person: toPerson(user), photoUrl: null })
+  return c.json({ person: toPerson(user, me.role === 'admin'), photoUrl: null })
 })
 
 fileRoutes.post('/tasks/:id/attachments', async (c) => {

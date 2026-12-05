@@ -9,7 +9,7 @@ import { hashPassword, MIN_PASSWORD, verifyPassword } from '../password'
 
 export const metaRoutes = new Hono<AppEnv>()
 
-export const toPerson = (u: typeof users.$inferSelect): Person => ({
+export const toPerson = (u: typeof users.$inferSelect, includeLastSeen = false): Person => ({
   id: u.id,
   name: u.name,
   email: u.email,
@@ -17,6 +17,7 @@ export const toPerson = (u: typeof users.$inferSelect): Person => ({
   color: u.color,
   active: u.active,
   photoUrl: photoUrl(u.photoKey),
+  ...(includeLastSeen ? { lastSeenAt: u.lastSeenAt } : {}),
 })
 
 metaRoutes.get('/bootstrap', async (c) => {
@@ -25,7 +26,9 @@ metaRoutes.get('/bootstrap', async (c) => {
     db.select().from(users).orderBy(asc(users.name)).all(),
     db.select().from(categories).orderBy(asc(categories.position), asc(categories.name)).all(),
   ])
-  const out: Bootstrap = { me: c.get('me'), people: people.map(toPerson), categories: cats as Category[] }
+  const me = c.get('me')
+  const isAdmin = me.role === 'admin'
+  const out: Bootstrap = { me, people: people.map((u) => toPerson(u, isAdmin)), categories: cats as Category[] }
   return c.json(out)
 })
 
@@ -77,7 +80,7 @@ metaRoutes.post('/people', requireAdmin, async (c) => {
       passwordHash: await hashPassword(password),
     })
     .returning()
-  return c.json({ person: toPerson(row) }, 201)
+  return c.json({ person: toPerson(row, true) }, 201)
 })
 
 /** Admin changes someone's role, or turns their account off (signs them out). */
@@ -97,7 +100,7 @@ metaRoutes.patch('/people/:id', requireAdmin, async (c) => {
     await db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, id))
   }
   const row = await db.select().from(users).where(eq(users.id, id)).get()
-  return c.json({ person: toPerson(row!) })
+  return c.json({ person: toPerson(row!, true) })
 })
 
 metaRoutes.post('/categories', async (c) => {
