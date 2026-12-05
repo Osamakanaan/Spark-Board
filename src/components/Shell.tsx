@@ -14,6 +14,7 @@ import {
   SquaresFour,
   Trash,
   UsersThree,
+  Wallet,
 } from '@phosphor-icons/react'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -176,6 +177,10 @@ function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => v
           <Link className="sitem" to="/tasks?view=cal" {...cur(isTasks && params.get('view') === 'cal' && !params.get('cat'))}>
             <CalendarDots className="icon" weight="fill" />
             <span>{t.calendar}</span>
+          </Link>
+          <Link className="sitem" to="/billing" {...cur(path === '/billing')}>
+            <Wallet className="icon" weight="fill" />
+            <span>{t.billing}</span>
           </Link>
         </div>
 

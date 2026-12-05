@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { authRoutes, requireSession, sameOriginWrites, type AppEnv } from './auth'
 import { fail } from './http'
+import { billingRoutes } from './routes/billing'
 import { fileRoutes } from './routes/files'
 import { metaRoutes } from './routes/meta'
 import { pushRoutes } from './routes/push'
@@ -25,6 +26,7 @@ app.route('/', metaRoutes)
 app.route('/', workRoutes)
 app.route('/', fileRoutes)
 app.route('/', pushRoutes)
+app.route('/', billingRoutes)
 app.notFound((c) => fail(c, 'not_found', 404))
 app.onError((err, c) => {
   console.error(err)

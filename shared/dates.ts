@@ -54,3 +54,14 @@ export function dueState(due: string, done: boolean, today: string): DueState {
   if (n <= 7) return { kind: 'soon', days: n }
   return { kind: 'later', days: n }
 }
+
+/** Same day n months later; a day past the month's end lands on its last day (31 Jan + 1 month = 28/29 Feb). */
+export function addMonths(day: string, n: number): string {
+  const [y, m, d] = ymd(day)
+  const last = new Date(Date.UTC(y, m + n + 1, 0)).getUTCDate()
+  const date = new Date(Date.UTC(y, m + n, Math.min(d, last)))
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
+}
+
+/** The renewal after this one. */
+export const nextRenewal = (day: string, cycle: 'monthly' | 'yearly') => addMonths(day, cycle === 'yearly' ? 12 : 1)

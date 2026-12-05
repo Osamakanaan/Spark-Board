@@ -173,3 +173,43 @@ export const pushSubscriptions = sqliteTable(
   },
   (t) => [index('push_user').on(t.userId)],
 )
+
+/**
+ * Billing: the startup's recurring costs (Claude, Gemini, hosting, domains, ...)
+ * and who on the team pays each one. Amounts are whole cents. Subscriptions are
+ * stopped, never deleted, so past payments keep their name.
+ */
+export const BILLING_CYCLES = ['monthly', 'yearly'] as const
+export const subscriptions = sqliteTable('subscriptions', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  amount: integer('amount').notNull(),
+  currency: text('currency').notNull().default('USD'),
+  cycle: text('cycle', { enum: BILLING_CYCLES }).notNull().default('monthly'),
+  /** Next day it is charged, 'YYYY-MM-DD'. Moves one cycle forward when a payment is logged. */
+  renewsOn: text('renews_on').notNull(),
+  payerId: text('payer_id').notNull().references(() => users.id),
+  tone: text('tone').notNull().default('grey'),
+  note: text('note').notNull().default(''),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  createdBy: text('created_by').notNull().references(() => users.id),
+  createdAt: integer('created_at').notNull().default(now),
+})
+
+/** One row per charge someone paid. */
+export const subscriptionPayments = sqliteTable(
+  'subscription_payments',
+  {
+    id: text('id').primaryKey(),
+    subscriptionId: text('subscription_id').notNull().references(() => subscriptions.id),
+    payerId: text('payer_id').notNull().references(() => users.id),
+    amount: integer('amount').notNull(),
+    currency: text('currency').notNull().default('USD'),
+    /** The renewal day this payment covered. */
+    periodFrom: text('period_from').notNull(),
+    paidOn: text('paid_on').notNull(),
+    createdBy: text('created_by').notNull().references(() => users.id),
+    createdAt: integer('created_at').notNull().default(now),
+  },
+  (t) => [index('payments_sub').on(t.subscriptionId), index('payments_paid_on').on(t.paidOn)],
+)

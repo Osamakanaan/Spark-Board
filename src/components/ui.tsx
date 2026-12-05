@@ -2,6 +2,7 @@ import { ArrowClockwise, CalendarBlank, Check, WarningCircle } from '@phosphor-i
 import { dueState } from '../../shared/dates'
 import type { Priority, ProjectStatus, TaskStatus, Tone } from '../../shared/types'
 import type { Dict } from '../i18n'
+import { useEffect, useRef, useState } from 'react'
 import { fmtFull, fmtShort } from '../lib/format'
 import { useStore } from '../store'
 
@@ -146,4 +147,27 @@ export function bigDue(t: Dict, due: string, done: boolean, today: string) {
   const s = dueState(due, done, today)
   const text = s.kind === 'done' ? t.bDone : s.kind === 'late' ? t.bLate(s.days) : s.kind === 'today' ? t.bToday : s.days === 1 ? t.bTom : t.bIn(s.days)
   return { kind: s.kind, text }
+}
+
+/** Numbers count up once when the view opens. */
+export function CountUp({ to, fmt }: { to: number; fmt?: (n: number) => string }) {
+  const [n, setN] = useState(to)
+  const done = useRef(false)
+  useEffect(() => {
+    if (done.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    done.current = true
+    const t0 = performance.now()
+    let raf = 0
+    const f = (now: number) => {
+      const p = Math.min(1, (now - t0) / 900)
+      setN(Math.round(to * (1 - Math.pow(1 - p, 3))))
+      if (p < 1) raf = requestAnimationFrame(f)
+    }
+    raf = requestAnimationFrame(f)
+    return () => cancelAnimationFrame(raf)
+  }, [to])
+  useEffect(() => {
+    if (done.current) setN(to)
+  }, [to])
+  return <>{fmt ? fmt(n) : n}</>
 }

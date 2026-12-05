@@ -450,3 +450,46 @@ describe('web push subscriptions', () => {
     expect((await call(env, '/api/push/subscribe', { cookie: member, method: 'DELETE', body: { endpoint: subBody.endpoint } })).status).toBe(200)
   })
 })
+
+describe('billing', () => {
+  let subId: string
+  it('needs a name, an amount and a renewal day', async () => {
+    expect((await call(env, '/api/billing/subscriptions', { cookie: member, body: { amount: 20, renewsOn: day(5) } })).json.error).toBe('name_required')
+    expect((await call(env, '/api/billing/subscriptions', { cookie: member, body: { name: 'Claude', amount: 0, renewsOn: day(5) } })).json.error).toBe('amount_required')
+    expect((await call(env, '/api/billing/subscriptions', { cookie: member, body: { name: 'Claude', amount: 20 } })).json.error).toBe('due_required')
+  })
+  it('adds a subscription in cents, paid by the chosen person', async () => {
+    const res = await call(env, '/api/billing/subscriptions', {
+      cookie: member,
+      body: { name: 'Claude', amount: '20.50', cycle: 'monthly', renewsOn: '2027-01-31', payerId: 'u-admin', tone: 'orange' },
+    })
+    expect(res.status).toBe(201)
+    subId = res.json.subscription.id
+    expect(res.json.subscription).toMatchObject({ amount: 2050, payerId: 'u-admin', cycle: 'monthly', tone: 'orange', active: true })
+    // an inactive person can't be the payer
+    const bad = await call(env, `/api/billing/subscriptions/${subId}`, { cookie: member, method: 'PATCH', body: { payerId: 'u-off' } })
+    expect(bad.json.error).toBe('bad_request')
+  })
+  it('logs a payment and moves the renewal one cycle on, then undoes it', async () => {
+    const res = await call(env, `/api/billing/subscriptions/${subId}/pay`, { cookie: member, body: { paidOn: '2027-01-30' } })
+    expect(res.status).toBe(201)
+    expect(res.json.payment).toMatchObject({ amount: 2050, payerId: 'u-admin', periodFrom: '2027-01-31', paidOn: '2027-01-30' })
+    expect(res.json.subscription.renewsOn).toBe('2027-02-28')
+    const list = await call(env, '/api/billing', { cookie: admin })
+    expect(list.json.payments).toHaveLength(1)
+    // only the person who logged it, or an admin, can undo
+    const other = await call(env, '/api/billing/subscriptions', { cookie: admin, body: { name: 'X', amount: 1, renewsOn: day(3) } })
+    const p2 = await call(env, `/api/billing/subscriptions/${other.json.subscription.id}/pay`, { cookie: admin, body: {} })
+    expect((await call(env, `/api/billing/payments/${p2.json.payment.id}`, { cookie: member, method: 'DELETE' })).status).toBe(403)
+    const undo = await call(env, `/api/billing/payments/${res.json.payment.id}`, { cookie: member, method: 'DELETE' })
+    expect(undo.json.subscription.renewsOn).toBe('2027-01-31')
+  })
+  it('stops a subscription instead of deleting it', async () => {
+    const res = await call(env, `/api/billing/subscriptions/${subId}`, { cookie: member, method: 'PATCH', body: { active: false } })
+    expect(res.json.subscription.active).toBe(false)
+    expect((await call(env, `/api/billing/subscriptions/${subId}/pay`, { cookie: member, body: {} })).json.error).toBe('bad_request')
+  })
+  it('is behind sign-in', async () => {
+    expect((await call(env, '/api/billing')).status).toBe(401)
+  })
+})

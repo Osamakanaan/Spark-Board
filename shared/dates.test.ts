@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, daysBetween, dueState, earliestAllowedDay, isDay } from './dates'
+import { addDays, addMonths, daysBetween, dueState, earliestAllowedDay, isDay, nextRenewal } from './dates'
 
 describe('dates', () => {
   it('validates calendar days', () => {
@@ -21,5 +21,15 @@ describe('dates', () => {
   })
   it('allows yesterday (time zones) but not earlier', () => {
     expect(earliestAllowedDay(Date.UTC(2026, 11, 2, 10))).toBe('2026-12-01')
+  })
+})
+
+describe('addMonths', () => {
+  it('keeps the day, or clamps to the month end', () => {
+    expect(addMonths('2026-01-15', 1)).toBe('2026-02-15')
+    expect(addMonths('2026-01-31', 1)).toBe('2026-02-28')
+    expect(addMonths('2028-01-31', 1)).toBe('2028-02-29')
+    expect(addMonths('2026-12-05', 1)).toBe('2027-01-05')
+    expect(nextRenewal('2026-03-10', 'yearly')).toBe('2027-03-10')
   })
 })

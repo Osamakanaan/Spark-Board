@@ -588,3 +588,90 @@ a{color:inherit;text-decoration:none}
   .check .del{opacity:1}
   .dl .b{font-size:24px}
 }
+
+/* billing */
+.bsub{color:var(--muted);font-size:15.5px;margin-top:-10px}
+.btiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.btiles .tile:hover{transform:none;box-shadow:none}
+.btiles .tile .tv b{font-size:38px}
+.bside{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.subs{display:flex;flex-direction:column;gap:8px}
+.subs-sep{font-size:13.5px;color:var(--muted);padding:12px 4px 2px}
+.subrow{display:grid;grid-template-columns:minmax(160px,1fr) minmax(0,190px) 230px 150px auto;grid-template-areas:"n p d a b";gap:14px;align-items:center;background:var(--card-2);border-radius:16px;padding:10px 10px;padding-inline-start:16px;cursor:pointer;transition:background .2s,transform .25s var(--ease)}
+.subrow:hover{background:var(--card-3)}
+.subrow.off{opacity:.55}
+.subrow.off:hover{opacity:.8}
+.sname{grid-area:n;all:unset;box-sizing:border-box;grid-area:n;display:flex;align-items:center;gap:12px;min-width:0;cursor:pointer}
+.sname:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:6px}
+.sname i{width:12px;height:12px;border-radius:4px;flex:none}
+.sname>span{min-width:0}
+.sname b{display:block;font-weight:500;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sname small{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spayer{grid-area:p;display:flex;align-items:center;gap:9px;font-size:14.5px;min-width:0;color:var(--fg-2)}
+.spayer>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spayer .av{width:28px;height:28px;font-size:11px;box-shadow:none}
+.sdate{grid-area:d;min-width:0}
+.subrow.paid .date{animation:repaid .5s var(--spring)}
+@keyframes repaid{0%{transform:translateY(8px);opacity:0}100%{transform:none;opacity:1}}
+.samt{grid-area:a;text-align:end;white-space:nowrap}
+.samt b{font-size:17px;font-weight:600;letter-spacing:-.02em}
+.samt small{color:var(--muted);font-size:13px;margin-inline-start:4px}
+.samt .eq{display:block;font-size:12px;color:var(--muted)}
+.paybtn{grid-area:b;border:1px solid var(--line-2);background:var(--card);height:42px;border-radius:12px;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:500;font-size:14px;color:var(--fg);white-space:nowrap;transition:background .25s,border-color .25s,color .25s,transform .2s var(--ease)}
+.paybtn:hover{border-color:var(--accent);color:var(--accent-ink)}
+.paybtn:active{transform:scale(.96)}
+.paybtn:disabled{cursor:default;opacity:.7}
+.paybtn .icon{width:18px;height:18px}
+.paybtn.done,.paybtn.done:hover{background:var(--ok);border-color:var(--ok);color:#fff;opacity:1}
+.paybtn-gap{grid-area:b}
+.tick{width:18px;height:18px;stroke:currentColor;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:22;stroke-dashoffset:22;animation:tick .4s var(--ease) .05s forwards}
+@keyframes tick{to{stroke-dashoffset:0}}
+.payers{display:flex;flex-direction:column;gap:4px}
+.payer-row,.pay-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 4px}
+.payer-row .av{width:36px;height:36px;font-size:13px;box-shadow:none}
+.payer-row+.payer-row,.pay-row+.pay-row{border-top:1px solid var(--line)}
+.pn{min-width:0}
+.pn b{display:block;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pn small{display:block;color:var(--muted);font-size:12.5px}
+.pv{text-align:end}
+.pv b{display:block;font-weight:600;font-size:16px}
+.pv small{display:block;color:var(--muted);font-size:12.5px}
+.plist{display:flex;flex-direction:column}
+.pay-row{grid-template-columns:auto minmax(0,1fr) auto auto}
+.pay-row>i{width:10px;height:10px;border-radius:3px;margin-inline:3px}
+.pay-row>b{font-weight:600;font-size:15px}
+.undo{width:34px;height:34px;border-radius:10px;border:0;background:none;display:grid;place-items:center;color:var(--muted);transition:background .2s,color .2s,transform .3s var(--spring)}
+.undo:hover{background:var(--card-2);color:var(--fg);transform:rotate(-45deg)}
+.undo .icon{width:16px;height:16px}
+.money-in{display:flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--card);border-radius:12px;padding:0 13px;min-height:46px;transition:border-color .2s,box-shadow .2s}
+.money-in:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.money-in .icon{width:17px;height:17px;color:var(--muted)}
+.field .money-in input{border:0;box-shadow:none!important;padding:0;min-height:44px;flex:1;min-width:0;background:none;font-size:16px}
+.field.bad .money-in{border-color:var(--late);animation:shake .35s}
+.choice{position:relative;display:grid;grid-template-columns:1fr 1fr;background:var(--card-2);border-radius:12px;padding:4px;height:46px}
+.choice button{position:relative;z-index:1;border:0;background:none;border-radius:9px;font-weight:500;font-size:14.5px;color:var(--muted);transition:color .25s}
+.choice button[aria-pressed="true"]{color:var(--frame)}
+.choice .thumb{position:absolute;z-index:0;top:4px;bottom:4px;inset-inline-start:4px;width:calc(50% - 4px);border-radius:9px;background:var(--fg);transition:transform .38s var(--ease)}
+.choice[data-on="2"] .thumb{transform:translateX(100%)}
+[dir="rtl"] .choice[data-on="2"] .thumb{transform:translateX(-100%)}
+.swatches.light button{width:30px;height:30px;border-radius:9px}
+.swatches.light button[aria-pressed="true"]{border-color:var(--card);box-shadow:0 0 0 2px var(--fg)}
+@media (max-width:1100px){.bside{grid-template-columns:1fr}}
+@media (max-width:1100px) and (min-width:861px){.subrow{grid-template-columns:minmax(140px,1fr) minmax(0,150px) 200px 120px auto}}
+@media (max-width:860px){
+  .btiles{grid-template-columns:1fr 1fr;gap:10px}
+  .btiles .tile:first-child{grid-column:span 2}
+  .btiles .tile .tv{flex-wrap:wrap;row-gap:2px}
+  .btiles .tile .tv b{font-size:28px}
+  .btiles .tile:first-child .tv b{font-size:36px}
+  .panel{padding:16px}
+  .subrow{grid-template-columns:minmax(84px,1fr) auto auto;grid-template-areas:"n n a" "p d b";gap:10px 6px;padding:12px}
+  .bsubs-panel{padding:14px}
+  .sdate{justify-self:end}
+  .sdate .date{font-size:12.5px;padding:0 8px;gap:5px}
+  .spayer{gap:6px}
+  .spayer .av{width:24px;height:24px;font-size:10px}
+  .paybtn{width:42px;height:42px;padding:0}
+  .paybtn span{display:none}
+  .paybtn-gap{width:44px}
+}

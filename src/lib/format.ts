@@ -42,3 +42,9 @@ export function fmtLastSeen(lang: Lang, t: Dict, ts: number | null | undefined, 
   const sameYear = new Date(ts).getFullYear() === new Date(now).getFullYear()
   return t.seenDate(sameYear ? fmtShort(lang, ts) : fmtMid(lang, ts))
 }
+
+/** Cents as dollars with Western digits: $20, $20.50, $1,240. */
+export function fmtMoney(cents: number): string {
+  const whole = cents % 100 === 0
+  return `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`
+}

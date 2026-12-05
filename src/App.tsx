@@ -6,6 +6,7 @@ import { Shell } from './components/Shell'
 import { TaskDrawer } from './components/TaskDrawer'
 import { Spark } from './components/ui'
 import { api, setUnauthorizedHandler } from './lib/api'
+import BillingPage from './pages/Billing'
 import Login from './pages/Login'
 import Overview from './pages/Overview'
 import { ProjectPage, ProjectsPage } from './pages/Projects'
@@ -64,6 +65,7 @@ export default function App() {
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:id" element={<ProjectPage />} />
             <Route path="/team" element={<Team />} />
+            <Route path="/billing" element={<BillingPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Shell>

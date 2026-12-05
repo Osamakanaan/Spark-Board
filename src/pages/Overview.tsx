@@ -1,35 +1,12 @@
 import { ArrowUpRight, CalendarBlank, CalendarCheck, Clock, Lightning, Plus, SealCheck } from '@phosphor-icons/react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { addDays, daysBetween, dueState, fromDay, toDay } from '../../shared/dates'
 import { MenuButton } from '../components/Shell'
 import { TaskRow } from '../components/TaskViews'
-import { Avatars, TONE } from '../components/ui'
+import { Avatars, CountUp, TONE } from '../components/ui'
 import { fmtFull, fmtMid, fmtWeekday } from '../lib/format'
 import { useStore } from '../store'
-
-/** Numbers count up once when the view opens. */
-function CountUp({ to }: { to: number }) {
-  const [n, setN] = useState(to)
-  const done = useRef(false)
-  useEffect(() => {
-    if (done.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    done.current = true
-    const t0 = performance.now()
-    let raf = 0
-    const f = (now: number) => {
-      const p = Math.min(1, (now - t0) / 900)
-      setN(Math.round(to * (1 - Math.pow(1 - p, 3))))
-      if (p < 1) raf = requestAnimationFrame(f)
-    }
-    raf = requestAnimationFrame(f)
-    return () => cancelAnimationFrame(raf)
-  }, [to])
-  useEffect(() => {
-    if (done.current) setN(to)
-  }, [to])
-  return <>{n}</>
-}
 
 export default function Overview() {
   const s = useStore()

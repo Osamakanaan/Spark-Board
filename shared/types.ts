@@ -86,6 +86,34 @@ export type TaskDetail = Task & {
   createdBy: string
 }
 
+export type BillingCycle = 'monthly' | 'yearly'
+export type Subscription = {
+  id: string
+  name: string
+  /** Whole cents. */
+  amount: number
+  currency: string
+  cycle: BillingCycle
+  renewsOn: string
+  payerId: string
+  tone: Tone
+  note: string
+  active: boolean
+  createdAt: number
+}
+export type Payment = {
+  id: string
+  subscriptionId: string
+  payerId: string
+  amount: number
+  currency: string
+  periodFrom: string
+  paidOn: string
+  createdBy: string
+  createdAt: number
+}
+export type Billing = { subscriptions: Subscription[]; payments: Payment[] }
+
 export type Bootstrap = { me: Me; people: Person[]; categories: Category[] }
 
 /** Error codes the API can answer with; the app shows them in the person's language. */
@@ -108,3 +136,4 @@ export type ApiErrorCode =
   | 'file_too_large'
   | 'invalid_file_type'
   | 'last_category'
+  | 'amount_required'
