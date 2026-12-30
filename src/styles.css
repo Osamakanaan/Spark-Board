@@ -77,6 +77,9 @@ small{font-size:13px}
 ::-webkit-scrollbar-thumb:hover{background:var(--faint);background-clip:padding-box;border:3px solid transparent}
 .noscroll{scrollbar-width:none}
 .noscroll::-webkit-scrollbar{display:none}
+/* Texts cut to one line are clipped sideways only (overflow:clip visible): letters like ي hang below their line.
+   Texts cut to two lines need the room inside instead. */
+[lang="ar"] :is(.cb>.cd,.pd){padding-bottom:.16em}
 /* the whole card is the link */
 .cover::after{content:"";position:absolute;inset:0;border-radius:inherit}
 .cover:focus-visible{outline:0}
@@ -108,7 +111,7 @@ small{font-size:13px}
 .sitem:hover{background:var(--side-2);color:#fff}
 .sitem[aria-current="page"]{background:none;color:#fff}
 .sitem>.icon{width:22px;height:22px}
-.sitem-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sitem-name{flex:1;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .sitem-row{display:grid}
 .sitem-row>*{grid-area:1/1}
 .sitem-edit{justify-self:end;align-self:center;margin-inline-end:7px;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--side-fg-2);opacity:0;transition:opacity .15s,background .15s}
@@ -125,8 +128,8 @@ small{font-size:13px}
 .badge.ghost{background:none;color:var(--side-muted);font-weight:500}
 .cdot{width:12px;height:12px;border-radius:4px;flex:none;margin-inline:5px}
 .member{height:56px;gap:12px;padding-inline-start:10px}
-.member b,.side-me b{display:block;font-weight:500;font-size:15px;line-height:1.35;color:#fff;overflow:hidden;text-overflow:ellipsis}
-.member small,.side-me small{display:block;color:var(--side-muted);font-size:13px;line-height:1.35;overflow:hidden;text-overflow:ellipsis}
+.member b,.side-me b{display:block;font-weight:500;font-size:15px;line-height:1.35;color:#fff;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;min-width:0}
+.member small,.side-me small{display:block;color:var(--side-muted);font-size:13px;line-height:1.35;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;min-width:0}
 .member em{color:#ff8189}
 .side .av{box-shadow:none}
 .side-foot{flex:none;display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--side-2)}
@@ -147,7 +150,7 @@ small{font-size:13px}
 .view{gap:18px}
 .head{display:flex;align-items:center;gap:12px;min-height:48px;min-width:0}
 .head h1{font-size:32px;line-height:1.2;margin-inline-end:12px;display:flex;align-items:center;gap:12px;min-width:0;white-space:nowrap}
-.head h1>span:not(.av){min-width:0;overflow:hidden;text-overflow:ellipsis}
+.head h1>span:not(.av){min-width:0;overflow:hidden;overflow:clip visible;text-overflow:ellipsis}
 .head h2{font-size:26px;margin-inline-end:12px}
 .head.part{margin-top:12px}
 .head-b{display:flex;margin-inline-start:-14px}
@@ -216,7 +219,7 @@ small{font-size:13px}
 .dd{display:inline-flex;align-items:center;gap:9px;box-shadow:inset 0 0 0 1px var(--line-2);background:var(--card);border-radius:12px;height:46px;padding-inline:13px;font-size:15px;min-width:0;text-align:start;transition:box-shadow .15s,background .15s,color .15s}
 .dd:hover{box-shadow:inset 0 0 0 1px var(--faint)}
 .dd[aria-expanded="true"]{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px var(--accent-soft)}
-.dd .lab{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dd .lab{flex:1;min-width:0;white-space:nowrap;overflow:hidden;overflow:clip visible;text-overflow:ellipsis}
 .dd .car{width:14px;height:14px;color:var(--muted);transition:transform .25s var(--ease)}
 .dd[aria-expanded="true"] .car{transform:rotate(180deg)}
 .dd.full{width:100%}
@@ -232,7 +235,7 @@ small{font-size:13px}
 @keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.97)}}
 .opt{display:flex;align-items:center;gap:10px;width:100%;border-radius:11px;padding-inline:11px;height:43px;font-size:15px;text-align:start;transition:background .15s}
 .opt:hover,.opt.hi{background:var(--card-2)}
-.opt>span:not(.sw):not(.av){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt>span:not(.sw):not(.av){flex:1;min-width:0;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap}
 .opt .icon{width:18px;height:18px;color:var(--muted)}
 .opt .ck{color:var(--accent);opacity:0}
 .opt[aria-selected="true"] .ck{opacity:1}
@@ -261,7 +264,7 @@ small{font-size:13px}
 .chips-d{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .chip-d{display:grid;gap:1px;align-content:center;min-height:58px;padding:8px 14px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--line-2);transition:background .15s,color .15s,box-shadow .15s}
 .chip-d:hover{box-shadow:inset 0 0 0 1px var(--faint)}
-.chip-d b{font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip-d b{font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;min-width:0}
 .chip-d small{color:var(--muted);min-height:19px}
 .chip-d .icon{width:16px;height:16px;margin-top:2px}
 .chip-d[aria-pressed="true"]{background:var(--fg);color:var(--frame);box-shadow:none}
@@ -277,7 +280,7 @@ small{font-size:13px}
 .date.today{background:var(--soon);box-shadow:none;color:#fff}
 .date.soon{background:var(--soon-soft);box-shadow:none;color:var(--soon-ink)}
 .date.done{background:var(--ok-soft);box-shadow:none;color:var(--ok-ink)}
-.date .sub{opacity:.88;font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.date .sub{opacity:.88;font-weight:400;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;min-width:0}
 .date .sub::before{content:"· "}
 .date.said.short .when{display:none}
 .date.said.short .sub{opacity:1;font-weight:500}
@@ -303,7 +306,7 @@ small{font-size:13px}
 .card-cat,.card-p{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);min-width:0}
 .card-cat i{width:8px;height:8px;border-radius:50%;flex:none}
 .card-p .icon{width:15px;height:15px}
-:is(.card-cat,.card-p) span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+:is(.card-cat,.card-p) span{overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .segs{display:flex;gap:5px}
 .segs i{flex:1;height:8px;border-radius:99px;background:var(--card-3);overflow:hidden}
 .segs i:is(.on,.late)::after{content:"";display:block;height:100%;border-radius:inherit;background:var(--accent);transform-origin:left;animation:fillx .35s var(--ease) both;animation-delay:calc(var(--i)*32ms + .14s)}
@@ -380,7 +383,7 @@ small{font-size:13px}
 .drow-b::after{content:"";position:absolute;inset:0;border-radius:inherit}
 .drow-b:focus-visible{outline:0}
 .drow-b:focus-visible::after{outline:2px solid var(--accent);outline-offset:2px}
-.drow .t{font-weight:500;font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drow .t{font-weight:500;font-size:15.5px;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .drow .m{display:flex;gap:10px;align-items:center;min-width:0;min-height:20px}
 .drow .m .moved{height:22px;padding-inline:7px}
 .drow .av{--ring:var(--card-2)}
@@ -446,7 +449,7 @@ tr.is-done .tt-t>button{color:var(--muted);text-decoration:line-through;text-dec
 .fnext button{position:relative;z-index:1;display:flex;align-items:center;gap:10px;height:40px;padding-inline:13px;border-radius:12px;background:var(--side-2);font-size:14.5px;min-width:0;transition:background .15s}
 .fnext button:hover{background:var(--side-3)}
 .fnext i{width:9px;height:9px;border-radius:3px;flex:none}
-.fnext span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fnext span{flex:1;min-width:0;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap}
 .fnext small{color:var(--side-muted);white-space:nowrap}
 .fnext small.late{color:#ff8189}
 .fnext small.today{color:#ffb84d}
@@ -497,7 +500,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 .legend button{display:flex;align-items:center;gap:11px;height:46px;padding-inline:10px;border-radius:12px;font-size:15.5px;transition:background .15s}
 .legend button:hover{background:var(--card-2)}
 .legend i{width:12px;height:12px;border-radius:4px;flex:none}
-.legend span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.legend span{flex:1;min-width:0;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap}
 .legend em{height:24px;padding-inline:9px;border-radius:99px;background:var(--late-soft);color:var(--late-ink);font-size:12.5px;font-weight:600;display:grid;place-items:center}
 .legend b{font-weight:600;font-size:16px;min-width:22px;text-align:end}
 .legend small{color:var(--muted);width:38px;text-align:end}
@@ -520,7 +523,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 .cell .ibtn:hover{background:var(--card)}
 .ev{display:flex;align-items:center;gap:6px;width:100%;min-height:27px;border-radius:9px;padding-inline:9px;font-size:13px;font-weight:500;transition:transform .2s var(--ease)}
 .ev:hover{transform:scale(1.02)}
-.ev span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ev span{overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .ev.late{background:var(--late)!important;color:#fff!important}
 .ev.done{background:var(--ok-soft)!important;color:var(--ok-ink)!important}
 .ev.done span{text-decoration:line-through;opacity:.8}
@@ -550,6 +553,8 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 @keyframes fade{from{opacity:0}}
 .sheet{position:relative;width:min(560px,100%);max-height:calc(100dvh - 32px);background:var(--card);border-radius:26px;box-shadow:var(--big-shadow);display:flex;flex-direction:column;overflow:hidden;animation:modal .28s var(--ease);transition:transform .2s cubic-bezier(.5,0,.8,.4),opacity .16s}
 @keyframes modal{from{opacity:0;transform:translateY(14px) scale(.97)}}
+/* it takes the focus when it opens; that is not a reason to outline it */
+.sheet:focus-visible{outline:0}
 .layer-side{place-items:stretch end;padding:12px}
 .layer-side .sheet{width:min(540px,100%);max-height:none;animation:slide .34s var(--ease)}
 @keyframes slide{from{transform:translateX(calc(100% + 24px))}}
@@ -653,7 +658,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 .file{display:flex;align-items:center;gap:4px;min-height:46px;padding-inline:14px 6px;border-radius:13px;background:var(--card-2)}
 .file>:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
 .file .icon{color:var(--muted)}
-.file-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;font-size:14.5px}
+.file-n{min-width:0;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap;font-weight:500;font-size:14.5px}
 .file a:hover .file-n{text-decoration:underline}
 .file-s{color:var(--muted);font-size:13px;flex:none}
 .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
@@ -719,7 +724,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 .hit-t{flex:1;min-width:0;display:grid}
 .hit-t b{font-weight:500;font-size:15.5px}
 .hit-t small{color:var(--muted)}
-.hit-t :is(b,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hit-t :is(b,small){overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .hits .nothing{padding:20px 14px}
 
 /* ---------- toast, and the spark when something is finished ---------- */
@@ -748,7 +753,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 .pl{display:flex;justify-content:space-between;font-size:14px;color:var(--muted)}
 .pl b{color:var(--fg);font-weight:600}
 .pf{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:16px;min-height:49px}
-.pl-n{flex:1;min-width:0;color:var(--fg-2);font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-n{flex:1;min-width:0;color:var(--fg-2);font-size:14.5px;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap}
 .backlink{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:15.5px;height:44px;transition:color .15s}
 .backlink:hover{color:var(--fg)}
 .backlink .icon{width:18px;height:18px;transition:translate .25s var(--ease)}
@@ -769,7 +774,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 .person.off{opacity:.6}
 .person-h{display:flex;align-items:center;gap:14px}
 .person-h>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-.person-h h2{font-size:20px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.person-h h2{font-size:20px;line-height:1.3;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .person-h .av{box-shadow:none}
 .person-h .ibtn{position:relative;z-index:1;align-self:flex-start;margin:-6px}
 .person-n{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);background:var(--card-2);border-radius:16px;padding:12px 4px}
@@ -778,7 +783,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 .person-n b{font-size:25px;font-weight:500;letter-spacing:-.03em;line-height:1.25;color:var(--fg)}
 .person-n .bad,.person-n .bad b{color:var(--late)}
 .person-f{display:flex;align-items:center;gap:10px;min-height:32px}
-.person-f .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.person-f .t{flex:1;min-width:0;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;white-space:nowrap}
 .person-f .none{color:var(--muted)}
 .person-s{color:var(--muted);border-top:1px solid var(--line);padding-top:14px;margin-top:auto}
 
@@ -822,10 +827,10 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 .sname:focus-visible::after{outline:2px solid var(--accent);outline-offset:2px}
 .sname i{width:12px;height:12px;border-radius:4px;flex:none}
 .sname>span{min-width:0}
-.sname b{display:block;font-weight:500;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sname small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sname b{display:block;font-weight:500;font-size:16px;white-space:nowrap;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;min-width:0}
+.sname small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;min-width:0}
 .spayer{grid-area:p;display:flex;align-items:center;gap:9px;font-size:14.5px;min-width:0;color:var(--fg-2)}
-.spayer>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spayer>span:last-child{white-space:nowrap;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;min-width:0}
 .spayer .av{box-shadow:none}
 .sdate{grid-area:d;min-width:0;display:flex}
 .samt{grid-area:a;text-align:end;white-space:nowrap}
@@ -846,7 +851,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 .payer-row .av{box-shadow:none}
 .payer-row .cdot{margin-inline:2px}
 .who{flex:1;min-width:0}
-.who b{display:block;font-weight:500;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who b{display:block;font-weight:500;font-size:15.5px;white-space:nowrap;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;min-width:0}
 .who small{display:flex;align-items:center;gap:7px;color:var(--muted)}
 .who small i{width:9px;height:9px;border-radius:3px}
 .pv{text-align:end}
@@ -975,7 +980,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
   .view{gap:14px}
   .head{gap:10px;min-height:46px}
   .head.slim{margin-block:0}
-  .head h1{font-size:28px;margin-inline-end:0;overflow:hidden;text-overflow:ellipsis;display:block;line-height:1.35}
+  .head h1{font-size:28px;margin-inline-end:0;overflow:hidden;overflow:clip visible;text-overflow:ellipsis;display:block;line-height:1.35;min-width:0}
   .head h1:has(.av,.h-dot){display:flex}
   .head h1 .av{--av:36px!important}
   .head h2{font-size:23px;margin-inline-end:0}
@@ -1023,7 +1028,8 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
   .groups .drow{background:var(--card)}
   .groups .drow .av{--ring:var(--card)}
   .drow-b{gap:8px}
-  .drow .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:16px;line-height:1.4}
+  .drow .t{white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:16px;line-height:1.4}
+  [lang="ar"] .drow .t{line-height:1.5;padding-bottom:.16em}
   .drow .date{height:28px;border-radius:9px;padding-inline:8px 9px;font-size:13px}
   .drow .m{gap:9px;min-height:28px}
   .drow .m>.card-cat{flex:0 1 auto}
