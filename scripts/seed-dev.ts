@@ -3,7 +3,7 @@
  * Run through `npm run db:reset`. Never touches the remote database.
  */
 import { getPlatformProxy } from 'wrangler'
-import { categories, checklistItems, comments, deadlineMoves, projects, taskMembers, tasks, users } from '../db/schema'
+import { categories, checklistItems, comments, deadlineMoves, projects, subscriptionPayments, subscriptions, taskMembers, tasks, users } from '../db/schema'
 import { addDays, toDay } from '../shared/dates'
 import { getDb } from '../worker/db'
 import type { Bindings } from '../worker/env'
@@ -90,6 +90,20 @@ await db.insert(comments).values([
   { id: 'cm1', taskId: 't6', userId: 'u-lina', body: 'العميل يريد اللون الأخضر أغمق قليلاً.', createdAt: ago(1) },
   { id: 'cm2', taskId: 't6', userId: 'u-kareem', body: 'تمام، أعدّل اليوم.', createdAt: ago(0.5) },
   { id: 'cm3', taskId: 't3', userId: 'u-osama', body: 'هذه أولوية قبل الإصدار.', createdAt: ago(2) },
+])
+
+await db.insert(subscriptions).values([
+  { id: 's-claude', name: 'Claude', amount: 10000, renewsOn: d(2), payerId: 'u-osama', tone: 'orange', note: 'خطة الفريق', createdBy: 'u-osama' },
+  { id: 's-figma', name: 'Figma', amount: 4500, renewsOn: d(9), payerId: 'u-kareem', tone: 'violet', createdBy: 'u-osama' },
+  { id: 's-cloudflare', name: 'Cloudflare', amount: 2500, renewsOn: d(17), payerId: 'u-omar', tone: 'blue', note: 'Workers و R2', createdBy: 'u-osama' },
+  { id: 's-meta', name: 'Meta Business', amount: 1499, renewsOn: d(-1), payerId: 'u-lina', tone: 'pink', createdBy: 'u-osama' },
+  { id: 's-domain', name: 'thesparklight.com', amount: 1400, cycle: 'yearly', renewsOn: d(26), payerId: 'u-osama', tone: 'green', note: 'النطاق', createdBy: 'u-osama' },
+  { id: 's-canva', name: 'Canva Pro', amount: 1200, renewsOn: d(12), payerId: 'u-lina', tone: 'teal', active: false, createdBy: 'u-osama' },
+])
+await db.insert(subscriptionPayments).values([
+  { id: 'pay1', subscriptionId: 's-claude', payerId: 'u-osama', amount: 10000, periodFrom: d(-28), paidOn: d(-28), createdBy: 'u-osama', createdAt: ago(28) },
+  { id: 'pay2', subscriptionId: 's-figma', payerId: 'u-kareem', amount: 4500, periodFrom: d(-21), paidOn: d(-20), createdBy: 'u-kareem', createdAt: ago(20) },
+  { id: 'pay3', subscriptionId: 's-cloudflare', payerId: 'u-omar', amount: 2500, periodFrom: d(-13), paidOn: d(-13), createdBy: 'u-omar', createdAt: ago(13) },
 ])
 
 await proxy.dispose()

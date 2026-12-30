@@ -2,11 +2,14 @@
 
 The SparkLight team's project board. Every project and every task has a deadline; moving one needs a reason and is logged for the team to see.
 
-- **Projects**: a deadline, a lead, a category, progress and their own board.
-- **Tasks**: required deadline, status (To Do, In Progress, Review, Complete), priority, assignee and helpers, checklist, comments, deadline history.
+- **Projects**: a deadline, leads, a state, progress and their own board.
+- **Tasks**: required deadline, status (To Do, In Progress, Review, Complete), priority, assignees, checklist, comments, files, deadline history.
 - **Views**: overview (late work first), board with drag and drop, list grouped by deadline, calendar.
+- **Quick search**: Ctrl K (or the search button on a phone) finds tasks, projects, people and actions.
 - **Categories**: anyone adds one; only an admin turns one off (never deleted).
+- **Billing**: subscriptions, who pays, and a log of payments.
 - **Team**: email and password sign-in; an admin adds people and can turn an account off.
+- **Account**: photo, language, theme, notifications and password.
 - Arabic (right to left) and English, light and dark, phone first.
 
 Stack: React + Vite, a Cloudflare Worker with Hono, D1 with Drizzle. One Worker serves the app and `/api`.
@@ -31,7 +34,9 @@ npm run check         # typecheck + tests (the API tests run against the real mi
 
 ## Deploy
 
-Every push to `main` runs the checks and, if they pass, migrates the production D1 and deploys the Worker (`.github/workflows/deploy.yml`). It needs two repository secrets: `CLOUDFLARE_API_TOKEN` (Workers Scripts and D1 edit) and `CLOUDFLARE_ACCOUNT_ID`.
+`npm run deploy` from a computer signed in to Cloudflare: it builds, migrates the production D1 and deploys the Worker. This is how the live version has been deployed so far.
+
+`.github/workflows/deploy.yml` does the same on every push to `main` once GitHub Actions can run. It needs two repository secrets: `CLOUDFLARE_API_TOKEN` (Workers Scripts and D1 edit) and `CLOUDFLARE_ACCOUNT_ID`.
 
 First admin on an empty database:
 

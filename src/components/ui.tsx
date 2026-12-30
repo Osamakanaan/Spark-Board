@@ -1,12 +1,13 @@
-import { ArrowClockwise, CalendarBlank, Check, WarningCircle } from '@phosphor-icons/react'
+import { ArrowClockwise, CalendarBlank, Check, Flag, WarningCircle } from '@phosphor-icons/react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { dueState } from '../../shared/dates'
-import type { Priority, ProjectStatus, TaskStatus, Tone } from '../../shared/types'
+import type { Priority, ProjectStatus, Task, TaskStatus, Tone } from '../../shared/types'
 import type { Dict } from '../i18n'
-import { useEffect, useRef, useState } from 'react'
 import { fmtFull, fmtShort } from '../lib/format'
+import { reducedMotion } from '../lib/hooks'
 import { useStore } from '../store'
 
-/** [background, ink, solid] per tone. */
+/** [soft background, ink on it, solid] per tone. */
 export const TONE: Record<Tone, [string, string, string]> = {
   blue: ['var(--t-blue)', 'var(--t-blue-i)', '#4f7df0'],
   pink: ['var(--t-pink)', 'var(--t-pink-i)', '#e2508f'],
@@ -18,34 +19,32 @@ export const TONE: Record<Tone, [string, string, string]> = {
   grey: ['var(--t-grey)', 'var(--t-grey-i)', '#8a8a93'],
 }
 
-export const STATUSES: { id: TaskStatus; key: 'todo' | 'doingC' | 'review' | 'done'; color: string }[] = [
-  { id: 'todo', key: 'todo', color: 'var(--muted)' },
-  { id: 'doing', key: 'doingC', color: '#4f7df0' },
-  { id: 'review', key: 'review', color: 'var(--soon)' },
-  { id: 'done', key: 'done', color: 'var(--ok)' },
+export const STATUSES: { id: TaskStatus; color: string }[] = [
+  { id: 'todo', color: 'var(--faint)' },
+  { id: 'doing', color: '#4f7df0' },
+  { id: 'review', color: 'var(--soon)' },
+  { id: 'done', color: 'var(--ok)' },
 ]
-export const statusName = (t: Dict, s: TaskStatus) => t[STATUSES.find((x) => x.id === s)!.key]
 
 export const PROJECT_STATUS: { id: ProjectStatus; key: 'pActive' | 'pComing' | 'pHold' | 'pPostponed' | 'pDone'; color: string }[] = [
   { id: 'active', key: 'pActive', color: '#4f7df0' },
   { id: 'coming', key: 'pComing', color: '#8a63f0' },
-  { id: 'on_hold', key: 'pHold', color: 'var(--muted)' },
+  { id: 'on_hold', key: 'pHold', color: 'var(--faint)' },
   { id: 'postponed', key: 'pPostponed', color: 'var(--soon)' },
   { id: 'done', key: 'pDone', color: 'var(--ok)' },
 ]
 
 export const priorityOptions = (t: Dict) =>
-  [
-    { v: 'high', label: t.high, sw: 'var(--late)' },
-    { v: 'normal', label: t.normal, sw: 'var(--muted)' },
-    { v: 'low', label: t.low, sw: 'var(--line-2)' },
-  ] as { v: Priority; label: string; sw: string }[]
+  (['high', 'normal', 'low'] as Priority[]).map((v) => ({ v, label: t[v], icon: <Flag className={`icon prio-${v}`} weight={v === 'low' ? 'regular' : 'fill'} /> }))
 
 export const PRIO_RANK: Record<Priority, number> = { high: 3, normal: 2, low: 1 }
 
+export const everyone = (task: Task) => [...new Set([task.assigneeId, ...task.assigneeIds, ...task.memberIds])]
+
+/** Twelve rays: the brand mark. */
 export function Spark() {
   return (
-    <svg viewBox="0 0 32 32" aria-hidden="true">
+    <svg viewBox="0 0 32 32" className="spark" aria-hidden="true">
       <g fill="currentColor">
         {Array.from({ length: 12 }, (_, i) => (
           <rect key={i} x="14.6" y="1.5" width="2.8" height="9" rx="1.4" transform={`rotate(${i * 30} 16 16)`} />
@@ -55,31 +54,27 @@ export function Spark() {
   )
 }
 
-export function Avatar({ id, ring }: { id: string; ring?: string }) {
+export function Avatar({ id, size, online }: { id: string; size?: number; online?: boolean }) {
   const { person } = useStore()
   const p = person(id)
   if (!p) return null
-  if (p.photoUrl) {
-    return (
-      <span className="av av-img" style={ring ? { boxShadow: `0 0 0 2.5px ${ring}` } : undefined} title={p.name}>
-        <img src={p.photoUrl} alt={p.name} />
-      </span>
-    )
-  }
   return (
-    <span className="av" style={{ background: p.color, ...(ring ? { boxShadow: `0 0 0 2.5px ${ring}` } : {}) }} title={p.name}>
-      {p.name.slice(0, 1)}
+    <span className={`av ${p.photoUrl ? 'av-img' : ''}`} style={{ background: p.photoUrl ? undefined : p.color, ...(size ? { '--av': `${size}px` } : {}) } as CSSProperties} title={p.name}>
+      {p.photoUrl ? <img src={p.photoUrl} alt={p.name} /> : p.name.slice(0, 1)}
+      {online && <i className="on" />}
     </span>
   )
 }
 
-export function Avatars({ ids, ring }: { ids: string[]; ring?: string }) {
-  const unique = [...new Set(ids)]
+export function Avatars({ ids, max = 3, size }: { ids: string[]; max?: number; size?: number }) {
+  const list = [...new Set(ids)]
+  const extra = list.length - max
   return (
-    <span className="avs">
-      {unique.slice(0, 4).map((id) => (
-        <Avatar key={id} id={id} ring={ring} />
+    <span className="avs" style={size ? ({ '--av': `${size}px` } as CSSProperties) : undefined}>
+      {(extra > 0 ? list.slice(0, max) : list).map((id) => (
+        <Avatar key={id} id={id} />
       ))}
+      {extra > 0 && <span className="av av-more tnum">+{extra}</span>}
     </span>
   )
 }
@@ -96,26 +91,30 @@ export function Tag({ categoryId }: { categoryId: string }) {
   )
 }
 
-export function PrioTag({ priority }: { priority: Priority }) {
-  const { t } = useStore()
-  if (priority !== 'high') return null
+/** The quiet version of a category: its dot, then its name. */
+export function CatDot({ id, name }: { id: string; name?: string }) {
+  const { category } = useStore()
+  const c = category(id)
+  if (!c) return null
   return (
-    <span className="tag" style={{ background: 'var(--late-soft)', color: 'var(--late-ink)' }}>
-      {t.high}
+    <span className="card-cat" title={c.name}>
+      <i style={{ background: TONE[c.tone][2] }} />
+      <span dir="auto">{name ?? c.name}</span>
     </span>
   )
 }
 
-export function DateChip({ due, done }: { due: string; done: boolean }) {
+/** The day, and "3 days late", "today" or "tomorrow" beside it. `short` leaves the day out when the words are enough. */
+export function DateChip({ due, done, doneAt, masc, short }: { due: string; done: boolean; doneAt?: number | null; masc?: boolean; short?: boolean }) {
   const { t, lang, today } = useStore()
   const s = dueState(due, done, today)
-  const extra = s.kind === 'late' ? t.dLate(s.days) : s.kind === 'today' ? t.dToday : s.kind === 'soon' && s.days === 1 ? t.dTom : ''
+  const words = s.kind === 'late' ? t.dLate(s.days, masc) : s.kind === 'today' ? t.dToday : s.kind === 'soon' && s.days === 1 ? t.dTom : ''
   const Ico = s.kind === 'late' ? WarningCircle : s.kind === 'done' ? Check : CalendarBlank
   return (
-    <span className={`date ${s.kind} tnum`} title={fmtFull(lang, due)}>
-      <Ico className="icon" weight={s.kind === 'late' ? 'fill' : 'regular'} />
-      {fmtShort(lang, due)}
-      {extra && <span className="sub">· {extra}</span>}
+    <span className={`date ${s.kind} ${words ? 'said' : ''} ${short ? 'short' : ''} tnum`} title={fmtFull(lang, due)}>
+      <Ico className="icon" weight={s.kind === 'late' ? 'fill' : s.kind === 'done' ? 'bold' : 'regular'} />
+      <span className="when">{fmtShort(lang, s.kind === 'done' && doneAt ? doneAt : due)}</span>
+      {words && <span className="sub">{words}</span>}
     </span>
   )
 }
@@ -124,7 +123,7 @@ export function Moved({ n }: { n: number }) {
   const { t } = useStore()
   if (!n) return null
   return (
-    <span className="moved tnum" title={t.moved(n)}>
+    <span className="moved tnum" title={t.moved(n)} aria-label={t.moved(n)}>
       <ArrowClockwise className="icon" weight="bold" />
       {n}
     </span>
@@ -142,20 +141,63 @@ export function StatusChip({ status }: { status: ProjectStatus }) {
   )
 }
 
-/** Big deadline wording for the drawer and project page. */
-export function bigDue(t: Dict, due: string, done: boolean, today: string) {
+/** Progress in pieces, one per task while they fit: done, then late, then what is left. */
+export function Segs({ done, late = 0, total, max = 12 }: { done: number; late?: number; total: number; max?: number }) {
+  const n = Math.min(max, Math.max(1, total))
+  const part = (x: number) => (total ? (x ? Math.max(1, Math.round((x / total) * n)) : 0) : 0)
+  const on = done >= total && total > 0 ? n : Math.min(part(done), n - 1)
+  const red = Math.min(part(late), n - on)
+  return (
+    <span className="segs" aria-hidden="true">
+      {Array.from({ length: n }, (_, k) => (
+        <i key={k} className={k < on ? 'on' : k < on + red ? 'late' : ''} style={{ '--i': k } as CSSProperties} />
+      ))}
+    </span>
+  )
+}
+
+/** Big deadline wording for the task panel and the project page. */
+export function bigDue(t: Dict, due: string, done: boolean, today: string, masc = false) {
   const s = dueState(due, done, today)
-  const text = s.kind === 'done' ? t.bDone : s.kind === 'late' ? t.bLate(s.days) : s.kind === 'today' ? t.bToday : s.days === 1 ? t.bTom : t.bIn(s.days)
+  const text = s.kind === 'done' ? (masc ? t.bDoneM : t.bDone) : s.kind === 'late' ? t.dLate(s.days, masc) : s.kind === 'today' ? t.bToday : s.days === 1 ? t.bTom : t.bIn(s.days)
   return { kind: s.kind, text }
 }
 
-/** Numbers count up once when the view opens. */
+export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="empty big a">
+      <p>{children}</p>
+      {action}
+    </div>
+  )
+}
+
+/** Grey blocks while the first answer is on its way. */
+export function Skeleton({ rows = 4, className = '' }: { rows?: number; className?: string }) {
+  return (
+    <div className={`skel ${className}`} aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <i key={i} style={{ '--i': i } as CSSProperties} />
+      ))}
+    </div>
+  )
+}
+
+export function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="kbd">{children}</kbd>
+}
+
+/** Numbers count up once when the view opens, then follow the value. */
 export function CountUp({ to, fmt }: { to: number; fmt?: (n: number) => string }) {
   const [n, setN] = useState(to)
-  const done = useRef(false)
+  const ran = useRef(false)
   useEffect(() => {
-    if (done.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    done.current = true
+    if (ran.current || reducedMotion() || to === 0) {
+      ran.current = true
+      setN(to)
+      return
+    }
+    ran.current = true
     const t0 = performance.now()
     let raf = 0
     const f = (now: number) => {
@@ -165,9 +207,6 @@ export function CountUp({ to, fmt }: { to: number; fmt?: (n: number) => string }
     }
     raf = requestAnimationFrame(f)
     return () => cancelAnimationFrame(raf)
-  }, [to])
-  useEffect(() => {
-    if (done.current) setN(to)
   }, [to])
   return <>{fmt ? fmt(n) : n}</>
 }

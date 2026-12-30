@@ -19,5 +19,5 @@
     "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "db", "shared", "vite.config.ts", "tailwind.config.ts", "drizzle.config.ts"]
+  "include": ["src", "db", "shared", "vite.config.ts", "drizzle.config.ts"]
 }

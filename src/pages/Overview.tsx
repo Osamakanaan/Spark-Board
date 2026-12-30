@@ -1,233 +1,266 @@
-import { ArrowUpRight, CalendarBlank, CalendarCheck, Clock, Lightning, Plus, SealCheck } from '@phosphor-icons/react'
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { ArrowUpRight, CalendarBlank, CalendarCheck, Clock, Lightning, Plus, SealCheck, type Icon } from '@phosphor-icons/react'
+import { useState, type CSSProperties } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { addDays, daysBetween, dueState, fromDay, toDay } from '../../shared/dates'
-import { MenuButton } from '../components/Shell'
-import { TaskRow } from '../components/TaskViews'
-import { Avatars, CountUp, TONE } from '../components/ui'
-import { fmtFull, fmtMid, fmtWeekday } from '../lib/format'
+import type { Project } from '../../shared/types'
+import { HeadTools } from '../components/Shell'
+import { Rows, sorter } from '../components/TaskViews'
+import { Avatars, CountUp, Segs, Skeleton, TONE } from '../components/ui'
+import { fmtFull, fmtLong, fmtMid, fmtShort, fmtWeekday } from '../lib/format'
+import { useIsPhone } from '../lib/hooks'
 import { useStore } from '../store'
+import { SHOW } from './Tasks'
+
+const at = (i: number) => ({ '--i': i }) as CSSProperties
+
+/** The dark card: the project whose deadline is closest, and what is next in it. */
+function Focus({ p, i }: { p: Project; i: number }) {
+  const s = useStore()
+  const { t, lang, today } = s
+  const left = daysBetween(today, p.due)
+  const next = s.tasks
+    .filter((x) => x.projectId === p.id && x.status !== 'done')
+    .sort(sorter('due'))
+    .slice(0, 2)
+  return (
+    <section className="focus a" style={at(i)}>
+      <div className="top">
+        <div>
+          <span className="eyebrow">{t.focus}</span>
+          <h2>
+            <Link to={`/projects/${p.id}`} className="cover" dir="auto">
+              {p.name}
+            </Link>
+          </h2>
+        </div>
+        <span className="cd">
+          <b className="tnum">
+            <CountUp to={left} />
+          </b>
+          <small>{t.leftWord(left)}</small>
+        </span>
+      </div>
+      <div className="fnext">
+        {next.map((x) => {
+          const k = dueState(x.due, false, today)
+          return (
+            <button key={x.id} type="button" onClick={() => s.openTask(x.id)}>
+              <i style={{ background: TONE[s.category(x.categoryId)?.tone ?? 'grey'][2] }} />
+              <span dir="auto">{x.title}</span>
+              <small className={`tnum ${k.kind}`}>{k.kind === 'late' ? t.dLate(k.days) : k.kind === 'today' ? t.dToday : k.days === 1 ? t.dTom : fmtShort(lang, x.due)}</small>
+            </button>
+          )
+        })}
+        {!next.length && <p>{p.taskCount ? t.focusDone : t.focusNone}</p>}
+      </div>
+      <Segs done={p.doneCount} late={p.lateCount} total={p.taskCount} />
+      <div className="fl">
+        <span className="tnum">{t.tasksDone(p.doneCount, p.taskCount)}</span>
+        <b className="tnum">{p.taskCount ? Math.round((p.doneCount / p.taskCount) * 100) : 0}%</b>
+      </div>
+      <div className="ff">
+        <Avatars ids={[...p.leadIds, ...p.memberIds]} max={4} />
+        <span className="date tnum">
+          <CalendarBlank className="icon" />
+          {fmtMid(lang, p.due)}
+        </span>
+      </div>
+    </section>
+  )
+}
 
 export default function Overview() {
   const s = useStore()
   const { t, lang, today, tasks } = s
   const nav = useNavigate()
-  const [day, setDay] = useState(0)
-  const [swap, setSwap] = useState(0)
-  let i = 0
-  const A = () => ({ className: 'a', style: { '--i': i++ } as React.CSSProperties })
+  const phone = useIsPhone()
+  const [picked, setPicked] = useState<string | null>(null)
 
   const open = tasks.filter((x) => x.status !== 'done')
-  const kind = (x: (typeof tasks)[number]) => dueState(x.due, false, today).kind
-  const late = open.filter((x) => kind(x) === 'late').sort((a, b) => a.due.localeCompare(b.due))
-  const week = open.filter((x) => kind(x) === 'today' || kind(x) === 'soon')
-  const todayN = open.filter((x) => kind(x) === 'today').length
-  const doingN = open.filter((x) => x.status === 'doing' || x.status === 'review').length
-  const monthStart = fromDay(addDays(today, -30)).getTime()
-  const doneM = tasks.filter((x) => x.status === 'done' && (x.doneAt ?? 0) >= monthStart).length
+  const late = open.filter((x) => SHOW.late(x, today)).sort(sorter('due'))
+  const days = Array.from({ length: 7 }, (_, k) => addDays(today, k))
+  const week = open.filter((x) => x.due >= today && x.due <= days[6])
+  const next = open.filter((x) => x.due >= today).sort(sorter('due')).slice(0, 5)
+  const count = (k: keyof typeof SHOW) => tasks.filter((x) => SHOW[k](x, today)).length
 
-  const focus = s.projects
-    .filter((p) => p.status === 'active' && daysBetween(today, p.due) >= 0)
-    .sort((a, b) => a.due.localeCompare(b.due))[0]
+  const focus = s.projects.filter((p) => p.status === 'active' && p.due >= today).sort((a, b) => a.due.localeCompare(b.due))[0]
 
-  const pickDay = addDays(today, day)
-  const dayTasks = open.filter((x) => x.due === pickDay)
+  // Opens on the first day that has something in it.
+  const day = picked && picked >= today && picked <= days[6] ? picked : (days.find((d) => week.some((x) => x.due === d)) ?? today)
+  const dayTasks = week.filter((x) => x.due === day).sort(sorter('due'))
 
-  const series = Array.from({ length: 7 }, (_, k) => {
+  const series = days.map((_, k) => {
     const d = addDays(today, k - 6)
     return { d, n: tasks.filter((x) => x.doneAt && toDay(new Date(x.doneAt)) === d).length }
   })
-  const mx = Math.max(4, ...series.map((x) => x.n))
+  // One task a day should not look like a record day.
+  const most = Math.max(3, ...series.map((x) => x.n))
+  const sum = series.reduce((n, x) => n + x.n, 0)
 
-  const tot = open.length || 1
   const split = s.categories
-    .map((c) => ({ c, n: open.filter((x) => x.categoryId === c.id).length, lt: late.filter((x) => x.categoryId === c.id).length }))
+    .map((c) => ({ c, n: open.filter((x) => x.categoryId === c.id).length, late: late.filter((x) => x.categoryId === c.id).length }))
     .filter((x) => x.n)
+    .sort((a, b) => b.n - a.n)
 
-  const tile = (cls: string, Icon: typeof Clock, bg: string, fg: string, label: string, n: number, go: () => void) => (
-    <button className={`tile ${cls} a`} style={{ '--i': i++ } as React.CSSProperties} onClick={go}>
-      <span className="th">
-        <span className="ic" style={{ background: bg, color: fg }}>
-          <Icon className="icon" weight="fill" />
-        </span>
-        {label}
-      </span>
-      <span className="tv">
-        <b className="tnum">
-          <CountUp to={n} />
-        </b>
-        <span>{t.task}</span>
-      </span>
-    </button>
-  )
-
-  let focusEl = null
-  if (focus) {
-    const left = daysBetween(today, focus.due)
-    const segN = Math.min(12, Math.max(1, focus.taskCount))
-    const on = focus.taskCount ? Math.round((focus.doneCount / focus.taskCount) * segN) : 0
-    focusEl = (
-      <button className="focus a" style={{ '--i': i++ } as React.CSSProperties} onClick={() => nav(`/projects/${focus.id}`)}>
-        <span className="top">
-          <span>
-            <span className="eyebrow">{t.focus}</span>
-            <span className="ft">{focus.name}</span>
+  const tile = (i: number, k: keyof typeof SHOW, Ico: Icon, bg: string, fg: string, label: string, loud = false) => {
+    const n = count(k)
+    return (
+      <Link className={`tile a ${loud && n ? 'late' : ''}`} style={at(i)} to={`/tasks?show=${k}`}>
+        <span className="th">
+          <span className="ic" style={{ background: bg, color: fg }}>
+            <Ico className="icon" weight="fill" />
           </span>
-          <span className="cd">
-            <b className="tnum">
-              <CountUp to={left} />
-            </b>
-            <small>{t.daysLeft}</small>
-          </span>
+          {label}
         </span>
-        <span className="segs">
-          {Array.from({ length: segN }, (_, k) => (
-            <i key={k} className={k < on ? 'on' : ''} style={{ '--i': k } as React.CSSProperties} />
-          ))}
+        <span className="tv">
+          <b className="tnum">
+            <CountUp to={n} />
+          </b>
+          <span>{t.taskWord(n)}</span>
         </span>
-        <span className="fl">
-          <span className="steps">{t.tasksDone(focus.doneCount, focus.taskCount)}</span>
-          <span className="tnum">{focus.taskCount ? Math.round((focus.doneCount / focus.taskCount) * 100) : 0}%</span>
-        </span>
-        <span className="ff">
-          <Avatars ids={[...focus.leadIds, ...focus.memberIds]} ring="var(--side)" />
-          <span className="date tnum">
-            <CalendarBlank className="icon" />
-            {fmtMid(lang, focus.due)}
-          </span>
-        </span>
-      </button>
+      </Link>
     )
   }
 
-  return (
-    <div className="enter" style={{ display: 'contents' }}>
-      <div className="head">
-        <MenuButton />
+  const welcome = (
+    <header className="welcome a" style={at(0)}>
+      <div>
+        <h1>{t.welcome(s.me.name.split(' ')[0])}</h1>
+        <p className="sub tnum">
+          <span>{phone ? fmtLong(lang, today) : fmtFull(lang, today)}</span>
+          {s.loaded && <span>{late.length ? t.subLate(late.length) : t.subWeek(week.length)}</span>}
+        </p>
       </div>
-      <div {...A()} className="welcome a">
-        <div>
-          <h1>{t.welcome(s.me.name.split(' ')[0])}</h1>
-          <div className="sub tnum">
-            {fmtFull(lang, today)} · {t.sub(week.length, late.length)}
-          </div>
-        </div>
-        <div className="grow" />
-        <button className="pillbtn accent" onClick={() => s.openNewTask()}>
+      <span className="grow" />
+      {phone ? (
+        <HeadTools />
+      ) : (
+        <button type="button" className="pillbtn accent" onClick={() => s.openNewTask()}>
           <Plus className="icon" weight="bold" />
           {t.newTask}
         </button>
+      )}
+    </header>
+  )
+  if (!s.loaded)
+    return (
+      <div className="enter">
+        {welcome}
+        <Skeleton rows={6} className="cards" />
       </div>
+    )
+
+  return (
+    <div className="enter">
+      {welcome}
       <div className="ov">
-        {focusEl}
-        <div className="tiles" style={focus ? undefined : { gridColumn: 'span 12' }}>
-          {tile('', CalendarCheck, 'var(--t-blue)', 'var(--t-blue-i)', t.today, todayN, () => nav('/tasks'))}
-          {tile('', Lightning, 'var(--t-violet)', 'var(--t-violet-i)', t.doing, doingN, () => nav('/tasks'))}
-          {tile(late.length ? 'late' : '', Clock, 'var(--t-orange)', 'var(--t-orange-i)', t.late, late.length, () => nav('/tasks?view=list'))}
-          {tile('', SealCheck, 'var(--t-green)', 'var(--t-green-i)', t.doneM, doneM, () => nav('/tasks'))}
+        {focus && <Focus p={focus} i={1} />}
+        <div className={`tiles ${focus ? '' : 'wide'}`}>
+          {tile(2, 'today', CalendarCheck, 'var(--t-blue)', 'var(--t-blue-i)', t.kToday)}
+          {tile(3, 'doing', Lightning, 'var(--t-violet)', 'var(--t-violet-i)', t.kDoing)}
+          {tile(4, 'late', Clock, 'var(--t-orange)', 'var(--t-orange-i)', t.kLate, true)}
+          {tile(5, 'done', SealCheck, 'var(--t-green)', 'var(--t-green-i)', t.kDone)}
         </div>
 
-        <section className="panel c-week a" style={{ '--i': i++ } as React.CSSProperties}>
+        <section className="panel c-week a" style={at(6)}>
           <div className="panel-h">
             <h2>{t.week}</h2>
-            <div className="grow" />
-            <button className="sqbtn" onClick={() => nav('/tasks?view=cal')} aria-label={t.calendar}>
+            <span className="grow" />
+            <Link className="sqbtn" to="/tasks?view=cal" aria-label={t.calendar} title={t.calendar}>
               <ArrowUpRight className="icon flip" />
-            </button>
+            </Link>
           </div>
           <div className="days">
-            {Array.from({ length: 7 }, (_, k) => {
-              const d = addDays(today, k)
-              const n = open.filter((x) => x.due === d).length
+            {days.map((d) => {
+              const on = week.filter((x) => x.due === d)
               return (
-                <button
-                  key={d}
-                  className={`dpill ${n ? 'has' : ''}`}
-                  aria-pressed={day === k}
-                  onClick={() => {
-                    setDay(k)
-                    setSwap((x) => x + 1)
-                  }}
-                >
+                <button key={d} type="button" className="dpill" aria-pressed={d === day} aria-label={`${fmtLong(lang, d)}: ${on.length}`} onClick={() => setPicked(d)}>
                   <b className="tnum">{fromDay(d).getDate()}</b>
-                  <small>{fmtWeekday(lang, d)}</small>
-                  <i />
+                  <small>{phone ? t.wdS[fromDay(d).getDay()] : fmtWeekday(lang, d)}</small>
+                  <span>
+                    {on.slice(0, 3).map((x) => (
+                      <i key={x.id} style={{ background: TONE[s.category(x.categoryId)?.tone ?? 'grey'][2] }} />
+                    ))}
+                  </span>
                 </button>
               )
             })}
           </div>
-          <div className={`dlist ${swap ? 'swap' : ''}`} key={swap}>
-            {dayTasks.length ? dayTasks.map((x, k) => <TaskRow key={x.id} task={x} i={k} />) : <div className="nothing">{t.nothingDay}</div>}
-          </div>
+          {dayTasks.length ? (
+            <Rows key={day} tasks={dayTasks} limit={4} swap={!!picked} />
+          ) : (
+            <div className="nothing">
+              <p>{t.nothingDay}</p>
+              <button type="button" className="pillbtn soft sm" onClick={() => s.openNewTask({ due: day })}>
+                <Plus className="icon" weight="bold" />
+                {t.addHere}
+              </button>
+            </div>
+          )}
         </section>
 
-        <section className="panel c-chart a" style={{ '--i': i++ } as React.CSSProperties}>
+        <section className="panel c-chart a" style={at(7)}>
           <div className="panel-h">
             <h2>{t.completion}</h2>
-            <div className="grow" />
-            <span style={{ color: 'var(--muted)', fontSize: 13.5 }}>{t.lastWeek}</span>
+            <span className="grow" />
+            <span className="panel-n">
+              <b className="tnum">{sum}</b> {t.in7}
+            </span>
           </div>
           <div className="bars">
             {series.map((x, k) => (
-              <div className="barc" key={x.d}>
-                <div className={`bar ${k === 6 ? 'today' : ''}`} style={{ height: `${Math.max(4, (x.n / mx) * 100)}%`, '--i': k } as React.CSSProperties}>
-                  <b className="tnum">{x.n}</b>
-                </div>
-                <small>{fmtWeekday(lang, x.d)}</small>
+              <div className={`barc ${k === 6 ? 'today' : ''}`} key={x.d} title={fmtLong(lang, x.d)}>
+                <b className="tnum">{x.n}</b>
+                <span className="bar">{x.n > 0 && <i style={{ height: `${(x.n / most) * 100}%`, '--i': k } as CSSProperties} />}</span>
+                <small>{t.wdS[fromDay(x.d).getDay()]}</small>
               </div>
             ))}
           </div>
         </section>
 
-        <section className="panel c-late a" style={{ '--i': i++ } as React.CSSProperties}>
+        <section className="panel c-late a" style={at(8)}>
           <div className="panel-h">
-            <h2>{t.lateList}</h2>
-            <span className="tnum" style={{ color: 'var(--late)', fontSize: 21 }}>
-              ({late.length})
-            </span>
-            <div className="grow" />
-            <button className="sqbtn" onClick={() => nav('/tasks?view=list')} aria-label={t.lateList}>
+            <h2>{late.length ? t.lateList : t.nextList}</h2>
+            {late.length > 0 && <span className="late-n tnum">({late.length})</span>}
+            {!late.length && (
+              <span className="okchip">
+                <SealCheck className="icon" weight="fill" />
+                {t.noLate}
+              </span>
+            )}
+            <span className="grow" />
+            <Link className="sqbtn" to={late.length ? '/tasks?show=late' : '/tasks'} aria-label={t.showAll} title={t.showAll}>
               <ArrowUpRight className="icon flip" />
-            </button>
+            </Link>
           </div>
-          <div className="dlist">{late.length ? late.map((x, k) => <TaskRow key={x.id} task={x} i={k} />) : <div className="nothing">{t.noLate}</div>}</div>
+          {late.length || next.length ? <Rows tasks={late.length ? late : next} limit={5} /> : <p className="nothing">{t.noOpen}</p>}
         </section>
 
-        <section className="panel c-team a" style={{ '--i': i++ } as React.CSSProperties}>
+        <section className="panel c-cats a" style={at(9)}>
           <div className="panel-h">
             <h2>{t.split}</h2>
           </div>
           {split.length ? (
             <>
-              <div className="split">
+              <div className="split" aria-hidden="true">
                 {split.map((x, k) => (
-                  <span key={x.c.id} style={{ flex: x.n, background: TONE[x.c.tone][2], '--i': k } as React.CSSProperties} />
+                  <span key={x.c.id} style={{ flexGrow: x.n, background: TONE[x.c.tone][2], '--i': k } as CSSProperties} />
                 ))}
               </div>
               <div className="legend">
                 {split.map((x) => (
-                  <div key={x.c.id}>
-                    <b className="tnum">
-                      <i style={{ background: TONE[x.c.tone][2] }} />
-                      {Math.round((x.n / tot) * 100)}%
-                    </b>
-                    <small>
-                      {x.c.name} ·{' '}
-                      <span className="tnum">
-                        {x.n} {t.open}
-                        {x.lt > 0 && (
-                          <>
-                            , <span style={{ color: 'var(--late)' }}>{x.lt} {t.lateS}</span>
-                          </>
-                        )}
-                      </span>
-                    </small>
-                  </div>
+                  <button key={x.c.id} type="button" onClick={() => nav(`/tasks?cat=${x.c.id}`)}>
+                    <i style={{ background: TONE[x.c.tone][2] }} />
+                    <span dir="auto">{x.c.name}</span>
+                    {x.late > 0 && <em className="tnum">{t.nLate(x.late)}</em>}
+                    <b className="tnum">{x.n}</b>
+                    <small className="tnum">{Math.round((x.n / open.length) * 100)}%</small>
+                  </button>
                 ))}
               </div>
             </>
           ) : (
-            <div className="nothing">{t.noOpen}</div>
+            <p className="nothing">{t.noOpen}</p>
           )}
         </section>
       </div>

@@ -1,465 +1,232 @@
-import { Bell, BellSlash, Camera, DownloadSimple, PaperPlaneTilt, Plus, Trash } from '@phosphor-icons/react'
-import { useEffect, useRef, useState } from 'react'
-import { dueState } from '../../shared/dates'
-import type { Bootstrap, Me, Person, Role } from '../../shared/types'
-import { Dropdown } from '../components/Pickers'
-import { MenuButton } from '../components/Shell'
-import { Avatar } from '../components/ui'
+import { Camera, DotsThree, Plus, Power, ShieldCheck, Trash } from '@phosphor-icons/react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { Link } from 'react-router-dom'
+import type { Bootstrap, Person, Role } from '../../shared/types'
+import { usePhoto } from '../components/Photo'
+import { usePopover } from '../components/Pickers'
+import { Seg } from '../components/Seg'
+import { Keep, Sheet } from '../components/Sheet'
+import { PageHead } from '../components/Shell'
+import { sorter } from '../components/TaskViews'
+import { Avatar, DateChip, everyone } from '../components/ui'
 import { api, errCode } from '../lib/api'
 import { fmtDateTime, fmtLastSeen, isRecentlySeen } from '../lib/format'
-import {
-  canPromptInstall,
-  disablePush,
-  enablePush,
-  getPushSubscription,
-  isIosSafari,
-  isStandalone,
-  onInstallChange,
-  promptInstall,
-  pushSupported,
-  sendTestPush,
-} from '../lib/pwa'
 import { useStore } from '../store'
+import { SHOW } from './Tasks'
 
 const COLORS = ['#ff7a1a', '#4f7df0', '#e2508f', '#22b07a', '#8a63f0', '#1fa7b8', '#e8b400', '#5b5b66']
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024
-const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 
-function AddPerson({ onDone }: { onDone: () => void }) {
+function AddPerson({ onClose }: { onClose: () => void }) {
   const s = useStore()
   const { t } = s
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'member' as Role, color: COLORS[1] })
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
   const set = (p: Partial<typeof form>) => setForm((f) => ({ ...f, ...p }))
+  const submit = async () => {
+    setErr('')
+    setBusy(true)
+    try {
+      const r = await api<{ person: Person }>('/people', { body: { ...form, lang: s.lang } })
+      s.setBoot((b) => ({ ...b, people: [...b.people, r.person].sort((a, b) => a.name.localeCompare(b.name)) }))
+      s.toast(t.tSaved)
+      onClose()
+    } catch (x) {
+      setErr(t.errors[errCode(x)])
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
-    <form
-      className="panel a"
-      style={{ maxWidth: 820 }}
-      onSubmit={async (e) => {
-        e.preventDefault()
-        setErr('')
-        try {
-          const r = await api<{ person: Person }>('/people', { body: { ...form, lang: s.lang } })
-          s.setBoot((b) => ({ ...b, people: [...b.people, r.person].sort((a, b) => a.name.localeCompare(b.name)) }))
-          s.toast(t.tSaved)
-          onDone()
-        } catch (x) {
-          setErr(t.errors[errCode(x)])
-        }
-      }}
+    <Sheet
+      title={t.addPerson}
+      label={t.addPerson}
+      onClose={onClose}
+      onSubmit={submit}
+      footer={
+        <button className="pillbtn accent" type="submit" disabled={busy || !form.name.trim() || !form.email.trim() || !form.password}>
+          <Plus className="icon" weight="bold" />
+          {t.add}
+        </button>
+      }
     >
-      <div className="panel-h">
-        <h2>{t.addPerson}</h2>
+      <div className="field">
+        <label htmlFor="pp-name">{t.name}</label>
+        <input id="pp-name" dir="auto" data-first value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} autoComplete="off" />
       </div>
-      {err && <div className="field bad"><span className="err">{err}</span></div>}
-      <div className="g2">
-        <div className="field">
-          <label htmlFor="pp-name">{t.name}</label>
-          <input id="pp-name" value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} autoComplete="off" />
-        </div>
-        <div className="field">
-          <label htmlFor="pp-email">{t.email}</label>
-          <input id="pp-email" type="email" dir="ltr" value={form.email} onChange={(e) => set({ email: e.target.value })} autoComplete="off" />
-        </div>
+      <div className="field">
+        <label htmlFor="pp-email">{t.email}</label>
+        <input id="pp-email" type="email" dir="ltr" value={form.email} onChange={(e) => set({ email: e.target.value })} autoComplete="off" />
       </div>
-      <div className="g2">
-        <div className="field">
-          <label htmlFor="pp-pw">{t.startPw}</label>
-          <input id="pp-pw" dir="ltr" value={form.password} onChange={(e) => set({ password: e.target.value })} autoComplete="new-password" />
-          <span className="note">{t.startPwNote}</span>
-        </div>
-        <div className="field">
-          <span className="label">{t.role}</span>
-          <Dropdown
-            className="full"
-            value={form.role}
-            options={[
-              { v: 'member', label: t.member },
-              { v: 'admin', label: t.admin },
-            ]}
-            onChange={(v) => set({ role: v })}
-            label={t.role}
-          />
-        </div>
+      <div className="field">
+        <label htmlFor="pp-pw">{t.startPw}</label>
+        <input id="pp-pw" dir="ltr" value={form.password} onChange={(e) => set({ password: e.target.value })} autoComplete="new-password" />
+        <small>{t.startPwNote}</small>
+      </div>
+      <div className="field">
+        <span className="label">{t.role}</span>
+        <Seg<Role>
+          className="track"
+          label={t.role}
+          value={form.role}
+          onChange={(role) => set({ role })}
+          options={[
+            { v: 'member', label: t.member },
+            { v: 'admin', label: t.admin },
+          ]}
+        />
       </div>
       <div className="field">
         <span className="label">{t.color}</span>
-        <div className="colors">
+        <div className="swatches" role="group" aria-label={t.color}>
           {COLORS.map((c) => (
             <button key={c} type="button" style={{ background: c }} aria-pressed={form.color === c} aria-label={c} onClick={() => set({ color: c })} />
           ))}
         </div>
       </div>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button className="pillbtn accent sm" type="submit">
-          <Plus className="icon" weight="bold" />
-          {t.add}
-        </button>
-        <button className="pillbtn line sm" type="button" onClick={onDone}>
-          {t.cancel}
-        </button>
-      </div>
-    </form>
+      {err && <p className="warn">{err}</p>}
+    </Sheet>
   )
 }
 
-function MyAccount() {
+function PersonMenu({ p }: { p: Person }) {
   const s = useStore()
   const { t } = s
-  const [cur, setCur] = useState('')
-  const [next, setNext] = useState('')
-  const [err, setErr] = useState('')
-  const [photoBusy, setPhotoBusy] = useState(false)
-  const [photoErr, setPhotoErr] = useState('')
-  const photoRef = useRef<HTMLInputElement>(null)
+  const { open, setOpen, btn, close, render } = usePopover()
+  const photo = usePhoto(p.id)
+  const self = p.id === s.me.id
+  const manage = s.me.role === 'admin' && !self
+  if (!manage && !self) return null
 
-  const uploadPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    setPhotoErr('')
-    if (file.type && !PHOTO_TYPES.has(file.type)) {
-      setPhotoErr(t.errors.invalid_file_type)
-      return
-    }
-    if (file.size > MAX_PHOTO_BYTES) {
-      setPhotoErr(t.errors.file_too_large)
-      return
-    }
-    setPhotoBusy(true)
+  const change = async (body: Partial<Pick<Person, 'role' | 'active'>>) => {
     try {
-      const fd = new FormData()
-      fd.append('file', file)
-      const r = await api<{ photoUrl: string }>(`/users/${s.me.id}/photo`, { method: 'PUT', body: fd })
-      s.setPersonPhoto(s.me.id, r.photoUrl)
-      s.toast(t.tPhotoSaved)
-    } catch (x) {
-      setPhotoErr(t.errors[errCode(x)])
-    } finally {
-      setPhotoBusy(false)
+      const r = await api<{ person: Person }>(`/people/${p.id}`, { method: 'PATCH', body })
+      s.setBoot((b) => ({ ...b, people: b.people.map((x) => (x.id === p.id ? r.person : x)) }))
+      s.toast(t.tSaved)
+    } catch (e) {
+      s.toast(t.errors[errCode(e)])
     }
   }
-
-  const removePhoto = async () => {
-    setPhotoErr('')
-    setPhotoBusy(true)
-    try {
-      await api(`/users/${s.me.id}/photo`, { method: 'DELETE' })
-      s.setPersonPhoto(s.me.id, null)
-      s.toast(t.tPhotoRemoved)
-    } catch (x) {
-      setPhotoErr(t.errors[errCode(x)])
-    } finally {
-      setPhotoBusy(false)
-    }
-  }
-
-  return (
-    <form
-      className="panel a"
-      style={{ maxWidth: 820 }}
-      onSubmit={async (e) => {
-        e.preventDefault()
-        setErr('')
-        try {
-          await api<{ me: Me }>('/me', { method: 'PATCH', body: { currentPassword: cur, newPassword: next } })
-          setCur('')
-          setNext('')
-          s.toast(t.tSaved)
-        } catch (x) {
-          setErr(t.errors[errCode(x)])
-        }
+  const item = (Ico: typeof Camera, label: string, run: () => void, cls = '') => (
+    <button
+      type="button"
+      className={`opt ${cls}`}
+      onClick={() => {
+        close(false)
+        run()
       }}
     >
-      <div className="panel-h">
-        <h2>{t.myAccount}</h2>
-      </div>
-      <div className="field">
-        <span className="label">{t.photo}</span>
-        <div className="my-photo">
-          <Avatar id={s.me.id} ring="var(--card-2)" />
-          <input ref={photoRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={uploadPhoto} />
-          <div className="my-photo-btns">
-            <button type="button" className="pillbtn sm line" disabled={photoBusy} onClick={() => photoRef.current?.click()}>
-              <Camera className="icon" />
-              {photoBusy ? t.uploading : s.me.photoUrl ? t.changePhoto : t.uploadPhoto}
-            </button>
-            {s.me.photoUrl && (
-              <button type="button" className="pillbtn sm line" disabled={photoBusy} onClick={removePhoto}>
-                <Trash className="icon" />
-                {t.removePhoto}
-              </button>
-            )}
-          </div>
-        </div>
-        {photoErr && <span className="err">{photoErr}</span>}
-      </div>
-      {err && <div className="field bad"><span className="err">{err}</span></div>}
-      <div className="g2">
-        <div className="field">
-          <label htmlFor="cur-pw">{t.curPw}</label>
-          <input id="cur-pw" type="password" dir="ltr" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
-        </div>
-        <div className="field">
-          <label htmlFor="new-pw">{t.newPw}</label>
-          <input id="new-pw" type="password" dir="ltr" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
-        </div>
-      </div>
-      <div>
-        <button className="pillbtn dark sm" type="submit" disabled={!cur || !next}>
-          {t.changePw}
-        </button>
-      </div>
-    </form>
+      <Ico className="icon" />
+      <span>{label}</span>
+    </button>
   )
-}
-
-function NotificationsPanel() {
-  const s = useStore()
-  const { t } = s
-  const [subbed, setSubbed] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [canInstall, setCanInstall] = useState(canPromptInstall)
-  const supported = pushSupported()
-  const standalone = isStandalone()
-  const iosNeedsInstall = isIosSafari() && !standalone
-
-  useEffect(() => {
-    getPushSubscription()
-      .then((sub) => setSubbed(!!sub))
-      .catch(() => {})
-    return onInstallChange(() => setCanInstall(canPromptInstall()))
-  }, [])
-
-  const togglePush = async () => {
-    setBusy(true)
-    try {
-      if (subbed) {
-        await disablePush()
-        setSubbed(false)
-        s.toast(t.notifOff)
-      } else {
-        const res = await enablePush()
-        if (res === 'ok') {
-          setSubbed(true)
-          s.toast(t.notifOn)
-        } else if (res === 'denied') {
-          s.toast(t.notifDenied)
-        } else {
-          s.toast(t.notifUnsupported)
-        }
-      }
-    } catch (e) {
-      s.toast(t.errors[errCode(e)])
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const testPush = async () => {
-    setBusy(true)
-    try {
-      await sendTestPush()
-      s.toast(t.notifTestSent)
-    } catch (e) {
-      s.toast(t.errors[errCode(e)])
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section className="panel a" style={{ maxWidth: 820 }}>
-      <div className="panel-h">
-        <h2>{t.notifications}</h2>
-      </div>
-      <p style={{ margin: 0, color: 'var(--fg-2)', fontSize: 14.5 }}>{t.notifDesc}</p>
-      {iosNeedsInstall && (
-        <div className="note" style={{ color: 'var(--fg-2)' }}>
-          <span>{t.notifIosHint}</span>
-        </div>
-      )}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {supported && (
-          <button type="button" className={`pillbtn sm ${subbed ? 'line' : 'accent'}`} disabled={busy} onClick={togglePush}>
-            {subbed ? <BellSlash className="icon" /> : <Bell className="icon" weight="fill" />}
-            {subbed ? t.disableNotif : t.enableNotif}
-          </button>
-        )}
-        {supported && subbed && (
-          <button type="button" className="pillbtn sm line" disabled={busy} onClick={testPush}>
-            <PaperPlaneTilt className="icon" />
-            {t.testNotif}
-          </button>
-        )}
-        {canInstall && !standalone && (
-          <button
-            type="button"
-            className="pillbtn sm dark"
-            onClick={() => {
-              promptInstall().catch(() => {})
-            }}
-          >
-            <DownloadSimple className="icon" weight="bold" />
-            {t.installApp}
-          </button>
-        )}
-      </div>
-    </section>
-  )
-}
-
-function RowPhotoButton({ personId }: { personId: string }) {
-  const s = useStore()
-  const { t } = s
-  const ref = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(false)
-
-  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    if (file.type && !PHOTO_TYPES.has(file.type)) {
-      s.toast(t.errors.invalid_file_type)
-      return
-    }
-    if (file.size > MAX_PHOTO_BYTES) {
-      s.toast(t.errors.file_too_large)
-      return
-    }
-    setBusy(true)
-    try {
-      const fd = new FormData()
-      fd.append('file', file)
-      const r = await api<{ photoUrl: string }>(`/users/${personId}/photo`, { method: 'PUT', body: fd })
-      s.setPersonPhoto(personId, r.photoUrl)
-      s.toast(t.tPhotoSaved)
-    } catch (x) {
-      s.toast(t.errors[errCode(x)])
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <>
-      <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={onFile} />
-      <button type="button" className="pillbtn sm line" disabled={busy} onClick={() => ref.current?.click()} title={t.changePhoto}>
-        <Camera className="icon" />
-        <span className="photo-btn-lab">{busy ? t.uploading : t.changePhoto}</span>
+      {photo.input}
+      <button type="button" ref={btn} className="ibtn" disabled={photo.busy} aria-haspopup="menu" aria-expanded={open} aria-label={`${t.personMenu}: ${p.name}`} title={t.personMenu} onClick={() => setOpen(!open)}>
+        <DotsThree className="icon" weight="bold" />
       </button>
+      {render(
+        <>
+          {item(Camera, p.photoUrl ? t.changePhoto : t.uploadPhoto, photo.pick)}
+          {p.photoUrl && item(Trash, t.removePhoto, photo.remove)}
+          {manage && item(ShieldCheck, p.role === 'admin' ? t.makeMember : t.makeAdmin, () => change({ role: p.role === 'admin' ? 'member' : 'admin' }))}
+          {manage && item(Power, p.active ? t.turnOff : t.turnOn, () => change({ active: !p.active }), p.active ? 'risk' : '')}
+        </>,
+        'menu',
+      )}
     </>
+  )
+}
+
+/** One person: who they are, how much is on them, and what is next. */
+function PersonCard({ p, now, i }: { p: Person; now: number; i: number }) {
+  const s = useStore()
+  const { t, lang, today } = s
+  const all = s.tasks.filter((x) => everyone(x).includes(p.id))
+  const open = all.filter((x) => x.status !== 'done').sort(sorter('due'))
+  const late = open.filter((x) => SHOW.late(x, today)).length
+  const next = open.find((x) => x.due >= today) ?? open[0]
+  const seen = p.lastSeenAt !== undefined
+  const num = (n: number, label: string, cls = '') => (
+    <span className={cls}>
+      <b className="tnum">{n}</b>
+      {label}
+    </span>
+  )
+  return (
+    <section className={`person a ${p.active ? '' : 'off'}`} style={{ '--i': i } as CSSProperties}>
+      <div className="person-h">
+        <Avatar id={p.id} size={64} online={isRecentlySeen(p.lastSeenAt, now)} />
+        <div>
+          <h2>
+            <Link className="cover" to={`/tasks?who=${p.id}`}>
+              {p.name}
+            </Link>
+          </h2>
+          <span className="tags">
+            {p.id === s.me.id && <span className="tag accent">{t.you}</span>}
+            <span className="tag">{p.role === 'admin' ? t.admin : t.member}</span>
+            {!p.active && <span className="tag">{t.off}</span>}
+          </span>
+        </div>
+        <PersonMenu p={p} />
+      </div>
+      <div className="person-n">
+        {num(open.length, t.wOpen)}
+        {num(late, t.wLate, late ? 'bad' : '')}
+        {num(all.filter((x) => SHOW.done(x, today)).length, t.wDone)}
+      </div>
+      <div className="person-f">
+        {next && p.active ? (
+          <>
+            <span className="t" dir="auto" title={next.title}>
+              {next.title}
+            </span>
+            <DateChip due={next.due} done={false} short />
+          </>
+        ) : (
+          <span className="none">{t.freeNow}</span>
+        )}
+      </div>
+      <small className="person-s tnum" title={seen && p.lastSeenAt ? fmtDateTime(lang, p.lastSeenAt) : undefined}>
+        {seen ? fmtLastSeen(lang, t, p.lastSeenAt, now) : <bdi>{p.email}</bdi>}
+      </small>
+    </section>
   )
 }
 
 export default function Team() {
   const s = useStore()
-  const { t, today, setBoot } = s
+  const { t, setBoot } = s
   const [adding, setAdding] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const admin = s.me.role === 'admin'
 
+  // Admins see who is around, so the list is asked for again when the page opens.
   useEffect(() => {
     if (!admin) return
-    let active = true
+    let live = true
     api<Bootstrap>('/bootstrap')
-      .then((b) => {
-        if (active) setBoot((prev) => ({ ...prev, people: b.people }))
-      })
+      .then((b) => live && setBoot((prev) => ({ ...prev, people: b.people })))
       .catch(() => {})
     const id = setInterval(() => setNow(Date.now()), 60_000)
     return () => {
-      active = false
+      live = false
       clearInterval(id)
     }
   }, [admin, setBoot])
 
-  const change = async (p: Person, body: Partial<Pick<Person, 'role' | 'active'>>) => {
-    try {
-      const r = await api<{ person: Person }>(`/people/${p.id}`, { method: 'PATCH', body })
-      s.setBoot((b) => ({ ...b, people: b.people.map((x) => (x.id === p.id ? r.person : x)) }))
-    } catch (e) {
-      s.toast(t.errors[errCode(e)])
-    }
-  }
-
+  const people = [...s.people].sort((a, b) => Number(b.active) - Number(a.active))
   return (
-    <div className="enter" style={{ display: 'contents' }}>
-      <div className="head a" style={{ '--i': 0 } as React.CSSProperties}>
-        <MenuButton />
-        <h1>{t.team}</h1>
-        <div className="grow" />
-        {admin && !adding && (
-          <button className="pillbtn accent" onClick={() => setAdding(true)}>
-            <Plus className="icon" weight="bold" />
-            {t.addPerson}
-          </button>
-        )}
+    <div className="enter">
+      <PageHead title={t.team} action={admin ? { label: t.addPerson, run: () => setAdding(true) } : undefined} />
+      <div className="team">
+        {people.map((p, k) => (
+          <PersonCard key={p.id} p={p} now={now} i={k + 1} />
+        ))}
       </div>
-      {adding && <AddPerson onDone={() => setAdding(false)} />}
-      <section className="panel a" style={{ '--i': 1, maxWidth: 820 } as React.CSSProperties}>
-        <div className="people">
-          {s.people.map((p) => {
-            const open = s.tasks.filter((x) => x.status !== 'done' && x.assigneeIds.includes(p.id))
-            const late = open.filter((x) => dueState(x.due, false, today).kind === 'late').length
-            const self = p.id === s.me.id
-            return (
-              <div key={p.id} className={`prow2 ${p.active ? '' : 'off'}`}>
-                <Avatar id={p.id} ring="var(--card-2)" />
-                <span style={{ minWidth: 0 }}>
-                  <b>
-                    {p.name}
-                    {self && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> · {t.you}</span>}
-                  </b>
-                  <small dir="ltr" style={{ textAlign: 'start' }}>
-                    {p.email}
-                  </small>
-                  <small className="tnum">
-                    {t.openTasks(open.length)}
-                    {late > 0 && <span style={{ color: 'var(--late)' }}> · {t.lateTasks(late)}</span>}
-                  </small>
-                  {admin && p.lastSeenAt !== undefined && (
-                    <small
-                      className={`tnum seen ${isRecentlySeen(p.lastSeenAt, now) ? 'on' : ''}`}
-                      title={p.lastSeenAt ? fmtDateTime(s.lang, p.lastSeenAt) : undefined}
-                    >
-                      {isRecentlySeen(p.lastSeenAt, now) && <span className="seen-dot" aria-hidden="true" />}
-                      {fmtLastSeen(s.lang, t, p.lastSeenAt, now)}
-                    </small>
-                  )}
-                </span>
-                <span className="prow2-act">
-                  <span className="role">
-                    {admin && !self ? (
-                      <Dropdown
-                        value={p.role}
-                        options={[
-                          { v: 'member', label: t.member },
-                          { v: 'admin', label: t.admin },
-                        ]}
-                        onChange={(v) => change(p, { role: v })}
-                        label={t.role}
-                      />
-                    ) : (
-                      <span className="stchip">{p.role === 'admin' ? t.admin : t.member}</span>
-                    )}
-                  </span>
-                  {(admin || self) && <RowPhotoButton personId={p.id} />}
-                  {admin && !self ? (
-                    <button className="pillbtn sm line" onClick={() => change(p, { active: !p.active })}>
-                      {p.active ? t.turnOff : t.turnOn}
-                    </button>
-                  ) : (
-                    <span className="stchip">{p.active ? t.active : t.off}</span>
-                  )}
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      </section>
-      <MyAccount />
-      <NotificationsPanel />
+      <Keep value={adding}>{() => <AddPerson onClose={() => setAdding(false)} />}</Keep>
     </div>
   )
 }

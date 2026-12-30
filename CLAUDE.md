@@ -13,6 +13,10 @@ Spark Board: the SparkLight team's project and task board. See README.md for fea
 
 ## Frontend
 
-- Design approved by Osama (v4 mockup): flat colours, no gradients, one thin scrollbar style, roomy charcoal sidebar, custom dropdowns and date picker (never native `<select>` or `<input type=date>`), Phosphor icons, meaningful motion. Tokens and components live in `src/styles.css`.
-- Copy lives in `src/i18n.ts`; `en` is typed against `ar`, so a missing string fails typecheck. Use logical CSS properties (`inset-inline-start`, `margin-inline-*`) so RTL works.
+- Design approved by Osama (v4 mockup): flat colours, no gradients, one thin scrollbar style, roomy charcoal sidebar, custom dropdowns and date picker (never native `<select>` or `<input type=date>`), Phosphor icons, meaningful motion. Tokens and components live in `src/styles.css`. Refine this look, don't replace it: he turned down a full redesign (commit `ac12416`).
+- Shared parts: `src/components/ui.tsx` (avatars, tags, `DateChip`), `Shell.tsx` (sidebar, page head, phone nav), `TaskHead.tsx` (tabs, filters), `Sheet.tsx` (drawer on desktop, swipe-down sheet on phones), `Pickers.tsx`, `Search.tsx` (Ctrl K).
+- Widths: 1240px and under the board scrolls sideways inside its own box, 1180px the sidebar becomes an icon rail, 920px one column, 767px phone (`useIsPhone` in `src/lib/hooks.ts`; render one layout, never both).
+- Hover styles only apply where a mouse exists (`postcss.config.js` wraps every `:hover`).
+- `--sb` holds the browser's scrollbar width (`src/main.tsx`), so scrolling boxes stay lined up with what is around them.
+- Copy lives in `src/i18n.ts`; `en` is typed against `ar`, so a missing string fails typecheck. Counted words go through its plural helpers (Arabic has one, two, few, many). Use logical CSS properties (`inset-inline-start`, `margin-inline-*`) so RTL works.
 - Phone first: check every screen at about 390px wide with no sideways scroll.
