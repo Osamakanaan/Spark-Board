@@ -1,52 +1,38 @@
-import { Check, File, HourglassMedium, Paperclip, Plus, Trash, X } from '@phosphor-icons/react'
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import type { Attachment, Priority, Project, ProjectStatus, TaskDetail } from '../../shared/types'
+import { Check, Paperclip, Plus, Trash } from '@phosphor-icons/react'
+import { useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { TONES, type Attachment, type Category, type Priority, type Project, type ProjectStatus, type Task, type TaskDetail, type Tone } from '../../shared/types'
 import { api, errCode } from '../lib/api'
-import { fmtSize } from '../lib/format'
-import { useStore } from '../store'
-import { DatePicker, Dropdown, PeoplePicker } from './Pickers'
+import { burstFrom } from '../lib/burst'
+import { useStore, type NewTaskDefaults } from '../store'
+import { FileLine, MAX_FILE_BYTES } from './Attachments'
+import { Grow } from './Grow'
+import { DayChips, Dropdown, PeoplePicker } from './Pickers'
+import { Sheet } from './Sheet'
 import { priorityOptions, PROJECT_STATUS, TONE } from './ui'
 
-const MAX_FILE_BYTES = 25 * 1024 * 1024
-
-export function NewTaskModal() {
+export function NewTaskModal({ d }: { d: NewTaskDefaults }) {
   const s = useStore()
-  const { t, today } = s
-  const d = s.newTask!
-  const activeCats = s.categories.filter((c) => c.active)
+  const { t } = s
+  const cats = s.categories.filter((c) => c.active)
   const [title, setTitle] = useState('')
   const [desc, setDesc] = useState('')
   const [projectId, setProjectId] = useState<string>(d.projectId ?? '-')
-  const [categoryId, setCategoryId] = useState(d.categoryId ?? activeCats[0]?.id ?? '')
+  const [categoryId, setCategoryId] = useState(d.categoryId ?? cats[0]?.id ?? '')
   const [assigneeIds, setAssigneeIds] = useState<string[]>([s.me.id])
   const [priority, setPriority] = useState<Priority>('normal')
   const [due, setDue] = useState<string | null>(d.due ?? null)
   const [errs, setErrs] = useState<{ t?: boolean; d?: boolean }>({})
   const [busy, setBusy] = useState(false)
-  const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    setTimeout(() => ref.current?.focus(), 40)
-  }, [])
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submit = async () => {
     const bad = { t: !title.trim(), d: !due }
     setErrs(bad)
     if (bad.t || bad.d) return
     setBusy(true)
     try {
       const r = await api<{ task: TaskDetail }>('/tasks', {
-        body: {
-          title: title.trim(),
-          description: desc.trim(),
-          projectId: projectId === '-' ? null : projectId,
-          categoryId,
-          assigneeIds,
-          priority,
-          due,
-          status: d.status,
-        },
+        body: { title: title.trim(), description: desc.trim(), projectId: projectId === '-' ? null : projectId, categoryId, assigneeIds, priority, due, status: d.status },
       })
       s.putTask(r.task)
       s.setFlash(r.task.id)
@@ -62,83 +48,70 @@ export function NewTaskModal() {
   }
 
   return (
-    <div className="modal">
-      <form className="box" onSubmit={submit} noValidate role="dialog" aria-label={t.newTask}>
-        <div className="dh">
-          <h2 style={{ fontSize: 21 }}>{t.newTask}</h2>
-          <div className="grow" />
-          <button type="button" className="ibtn" onClick={s.closeNewTask} aria-label={t.close}>
-            <X className="icon" weight="bold" />
-          </button>
+    <Sheet
+      title={t.newTask}
+      label={t.newTask}
+      onClose={s.closeNewTask}
+      onSubmit={submit}
+      footer={
+        <button className="btn primary lg" type="submit" disabled={busy}>
+          <Plus className="icon" weight="bold" />
+          {t.create}
+        </button>
+      }
+    >
+      <div className={`big-in ${errs.t ? 'bad' : ''}`}>
+        <Grow
+          data-first
+          oneLine
+          className="title-in"
+          placeholder={t.tTitlePh}
+          aria-label={t.tTitle}
+          value={title}
+          maxLength={200}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && submit()}
+        />
+        {errs.t && <span className="err">{t.errTitle}</span>}
+        <Grow className="desc-in" placeholder={t.tDescPh} aria-label={t.tDesc} value={desc} maxLength={5000} onChange={(e) => setDesc(e.target.value)} />
+      </div>
+      <div className={`field ${errs.d ? 'bad' : ''}`}>
+        <span className="label">{t.tDue}</span>
+        <DayChips
+          label={t.tDue}
+          value={due}
+          onChange={(v) => {
+            setDue(v)
+            setErrs((x) => ({ ...x, d: false }))
+          }}
+        />
+        {errs.d && <span className="err">{t.tDueReq}</span>}
+      </div>
+      <div className="g2">
+        <div className="field">
+          <span className="label">{t.assignee}</span>
+          <PeoplePicker className="full" value={assigneeIds} onChange={setAssigneeIds} label={t.assignee} />
         </div>
-        <div className="bd">
-          <div className={`field ${errs.t ? 'bad' : ''}`}>
-            <label htmlFor="n-title">{t.tTitle}</label>
-            <input id="n-title" ref={ref} placeholder={t.tTitlePh} autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
-            {errs.t && <span className="err">{t.errTitle}</span>}
-          </div>
-          <div className="field">
-            <label htmlFor="n-desc">{t.tDesc}</label>
-            <textarea id="n-desc" value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={5000} />
-          </div>
-          <div className="g2">
-            <div className="field">
-              <span className="label">{t.project}</span>
-              <Dropdown
-                className="full"
-                value={projectId}
-                options={[
-                  { v: '-', label: t.noProject },
-                  ...s.projects.filter((p) => p.status !== 'done').map((p) => ({ v: p.id, label: p.name })),
-                ]}
-                onChange={setProjectId}
-                label={t.project}
-              />
-            </div>
-            <div className="field">
-              <span className="label">{t.category}</span>
-              <Dropdown
-                className="full"
-                value={categoryId}
-                options={activeCats.map((c) => ({ v: c.id, label: c.name, sw: TONE[c.tone][2] }))}
-                onChange={setCategoryId}
-                label={t.category}
-              />
-            </div>
-          </div>
-          <div className="g2">
-            <div className={`field ${errs.d ? 'bad' : ''}`}>
-              <span className="label">
-                {t.tDue} <span style={{ color: 'var(--late)' }}>*</span>
-              </span>
-              <DatePicker value={due} min={today} onChange={setDue} className="full" label={t.tDue} />
-              {errs.d && <span className="err">{t.tDueReq}</span>}
-            </div>
-            <div className="field">
-              <span className="label">{t.assignee}</span>
-              <PeoplePicker className="full" value={assigneeIds} onChange={setAssigneeIds} label={t.assignee} />
-            </div>
-          </div>
-          <div className="field">
-            <span className="label">{t.priority}</span>
-            <Dropdown className="full" value={priority} options={priorityOptions(t)} onChange={setPriority} label={t.priority} />
-          </div>
-          <div className="note">
-            <HourglassMedium className="icon" />
-            <span>{t.tNote}</span>
-          </div>
+        <div className="field">
+          <span className="label">{t.project}</span>
+          <Dropdown
+            className="full"
+            value={projectId}
+            options={[{ v: '-', label: t.noProject }, ...s.projects.filter((p) => p.status !== 'done').map((p) => ({ v: p.id, label: p.name }))]}
+            onChange={setProjectId}
+            label={t.project}
+          />
         </div>
-        <div className="df">
-          <button className="pillbtn accent" type="submit" disabled={busy}>
-            <Plus className="icon" weight="bold" />
-            {t.create}
-          </button>
-          <button className="pillbtn line" type="button" onClick={s.closeNewTask}>
-            {t.cancel}
-          </button>
+        <div className="field">
+          <span className="label">{t.category}</span>
+          <Dropdown className="full" value={categoryId} options={cats.map((c) => ({ v: c.id, label: c.name, sw: TONE[c.tone][2] }))} onChange={setCategoryId} label={t.category} />
         </div>
-      </form>
-    </div>
+        <div className="field">
+          <span className="label">{t.priority}</span>
+          <Dropdown className="full" value={priority} options={priorityOptions(t)} onChange={setPriority} label={t.priority} />
+        </div>
+      </div>
+    </Sheet>
   )
 }
 
@@ -153,13 +126,8 @@ export function NewProjectModal() {
   const [due, setDue] = useState<string | null>(null)
   const [errs, setErrs] = useState<{ n?: boolean; d?: boolean }>({})
   const [busy, setBusy] = useState(false)
-  const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    setTimeout(() => ref.current?.focus(), 40)
-  }, [])
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submit = async () => {
     const bad = { n: !name.trim(), d: !due }
     setErrs(bad)
     if (bad.n || bad.d) return
@@ -180,137 +148,94 @@ export function NewProjectModal() {
   }
 
   return (
-    <div className="modal">
-      <form className="box" onSubmit={submit} noValidate role="dialog" aria-label={t.newProject}>
-        <div className="dh">
-          <h2 style={{ fontSize: 21 }}>{t.newProject}</h2>
-          <div className="grow" />
-          <button type="button" className="ibtn" onClick={() => s.setNewProject(false)} aria-label={t.close}>
-            <X className="icon" weight="bold" />
-          </button>
+    <Sheet
+      title={t.newProject}
+      label={t.newProject}
+      onClose={() => s.setNewProject(false)}
+      onSubmit={submit}
+      footer={
+        <button className="btn primary lg" type="submit" disabled={busy}>
+          <Plus className="icon" weight="bold" />
+          {t.create}
+        </button>
+      }
+    >
+      <div className={`big-in ${errs.n ? 'bad' : ''}`}>
+        <Grow
+          data-first
+          oneLine
+          className="title-in"
+          placeholder={t.pNamePh}
+          aria-label={t.pName}
+          value={name}
+          maxLength={120}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && submit()}
+        />
+        {errs.n && <span className="err">{t.errTitle}</span>}
+        <Grow className="desc-in" placeholder={t.tDescPh} aria-label={t.tDesc} value={desc} maxLength={5000} onChange={(e) => setDesc(e.target.value)} />
+      </div>
+      <div className={`field ${errs.d ? 'bad' : ''}`}>
+        <span className="label">{t.tDue}</span>
+        <DayChips
+          label={t.tDue}
+          value={due}
+          onChange={(v) => {
+            setDue(v)
+            setErrs((x) => ({ ...x, d: false }))
+          }}
+        />
+        {errs.d && <span className="err">{t.pDueReq}</span>}
+      </div>
+      <div className="g2">
+        <div className="field">
+          <span className="label">{t.lead}</span>
+          <PeoplePicker className="full" value={leadIds} onChange={setLeadIds} label={t.lead} />
         </div>
-        <div className="bd">
-          <div className={`field ${errs.n ? 'bad' : ''}`}>
-            <label htmlFor="p-name">{t.pName}</label>
-            <input id="p-name" ref={ref} placeholder={t.pNamePh} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
-            {errs.n && <span className="err">{t.errTitle}</span>}
-          </div>
-          <div className="field">
-            <label htmlFor="p-desc">{t.tDesc}</label>
-            <textarea id="p-desc" value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={5000} />
-          </div>
-          <div className="g2">
-            <div className={`field ${errs.d ? 'bad' : ''}`}>
-              <span className="label">
-                {t.tDue} <span style={{ color: 'var(--late)' }}>*</span>
-              </span>
-              <DatePicker value={due} min={today} onChange={setDue} className="full" label={t.tDue} />
-              {errs.d && <span className="err">{t.pDueReq}</span>}
-            </div>
-            <div className="field">
-              <span className="label">{t.lead}</span>
-              <PeoplePicker className="full" value={leadIds} onChange={setLeadIds} label={t.lead} />
-            </div>
-          </div>
-          <div className="field">
-            <span className="label">{t.status}</span>
-            <Dropdown
-              className="full"
-              value={status}
-              options={PROJECT_STATUS.map((x) => ({ v: x.id, label: t[x.key], sw: x.color }))}
-              onChange={setStatus}
-              label={t.status}
-            />
-          </div>
-          <div className="note">
-            <HourglassMedium className="icon" />
-            <span>{t.pNote}</span>
-          </div>
+        <div className="field">
+          <span className="label">{t.status}</span>
+          <Dropdown className="full" value={status} options={PROJECT_STATUS.map((x) => ({ v: x.id, label: t[x.key] }))} onChange={setStatus} label={t.status} />
         </div>
-        <div className="df">
-          <button className="pillbtn accent" type="submit" disabled={busy}>
-            <Plus className="icon" weight="bold" />
-            {t.create}
-          </button>
-          <button className="pillbtn line" type="button" onClick={() => s.setNewProject(false)}>
-            {t.cancel}
-          </button>
-        </div>
-      </form>
-    </div>
+      </div>
+    </Sheet>
   )
 }
 
-export function CompleteTaskModal() {
+/** Finishing a task: a note and files if there is something to hand over, one tap if there is not. */
+export function CompleteTaskModal({ task }: { task: Task }) {
   const s = useStore()
   const { t } = s
-  const task = s.completingTask!
   const [note, setNote] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const noteRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    setTimeout(() => noteRef.current?.focus(), 40)
-  }, [])
+  const doneRef = useRef<HTMLButtonElement>(null)
 
   const onFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = Array.from(e.target.files ?? [])
     e.target.value = ''
-    if (!picked.length) return
-    setErr('')
-    const valid: File[] = []
-    for (const f of picked) {
-      if (f.size > MAX_FILE_BYTES) {
-        setErr(t.errors.file_too_large)
-        continue
-      }
-      valid.push(f)
-    }
-    if (valid.length) setFiles((prev) => [...prev, ...valid])
+    const ok = picked.filter((f) => f.size <= MAX_FILE_BYTES)
+    setErr(ok.length < picked.length ? t.errors.file_too_large : '')
+    if (ok.length) setFiles((prev) => [...prev, ...ok])
   }
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submit = async () => {
     setErr('')
     setBusy(true)
     try {
-      const remaining = [...files]
-      while (remaining.length) {
-        const file = remaining[0]
+      const left = [...files]
+      while (left.length) {
         const fd = new FormData()
-        fd.append('file', file)
+        fd.append('file', left[0])
         fd.append('kind', 'done')
         await api<{ attachment: Attachment }>(`/tasks/${task.id}/attachments`, { body: fd })
-        remaining.shift()
-        setFiles([...remaining])
+        left.shift()
+        setFiles([...left])
       }
-      const trimmed = note.trim()
-      const r = await api<{ task: TaskDetail }>(`/tasks/${task.id}`, {
-        method: 'PATCH',
-        body: { status: 'done', ...(trimmed ? { doneNote: trimmed } : {}) },
-      })
-      s.putTask(r.task)
-      s.setFlash(task.id)
-      s.toast(t.tDone)
-      s.closeCompleteTask()
-    } catch (x) {
-      setErr(t.errors[errCode(x)])
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const skipNote = async () => {
-    setErr('')
-    setBusy(true)
-    try {
-      const r = await api<{ task: TaskDetail }>(`/tasks/${task.id}`, {
-        method: 'PATCH',
-        body: { status: 'done' },
-      })
+      const text = note.trim()
+      const r = await api<{ task: TaskDetail }>(`/tasks/${task.id}`, { method: 'PATCH', body: { status: 'done', ...(text ? { doneNote: text } : {}) } })
+      burstFrom(doneRef.current)
       s.putTask(r.task)
       s.setFlash(task.id)
       s.toast(t.tDone)
@@ -323,84 +248,148 @@ export function CompleteTaskModal() {
   }
 
   return (
-    <div
-      className="modal top"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) s.closeCompleteTask()
-      }}
+    <Sheet
+      title={t.completeTask}
+      label={t.completeTask}
+      onClose={s.closeCompleteTask}
+      onSubmit={submit}
+      busy={busy}
+      footer={
+        <button ref={doneRef} className="btn primary lg" type="submit" disabled={busy}>
+          <Check className="icon" weight="bold" />
+          {busy && files.length ? t.uploading : t.markDone}
+        </button>
+      }
     >
-      <form className="box" onSubmit={submit} noValidate role="dialog" aria-label={t.completeTask}>
-        <div className="dh">
-          <div>
-            <h2 style={{ fontSize: 21 }}>{t.completeTask}</h2>
-            <small style={{ color: 'var(--muted)', display: 'block', marginTop: 2 }}>{task.title}</small>
-          </div>
-          <div className="grow" />
-          <button type="button" className="ibtn" disabled={busy} onClick={s.closeCompleteTask} aria-label={t.close}>
-            <X className="icon" weight="bold" />
-          </button>
+      <p className="lead" dir="auto">
+        {task.title}
+      </p>
+      <div className="field">
+        <label htmlFor="c-note">{t.doneNote}</label>
+        <textarea id="c-note" dir="auto" data-first value={note} onChange={(e) => setNote(e.target.value)} placeholder={t.doneNotePh} maxLength={4000} rows={3} />
+      </div>
+      {files.length > 0 && (
+        <div className="atts">
+          {files.map((f, i) => (
+            <FileLine key={`${f.name}-${i}`} name={f.name} size={f.size} busy={busy} onDelete={() => setFiles((prev) => prev.filter((_, j) => j !== i))} />
+          ))}
         </div>
-        <div className="bd">
-          {err && <div className="att-err">{err}</div>}
-          <div className="field">
-            <label htmlFor="c-note">{t.doneNote}</label>
-            <textarea
-              id="c-note"
-              ref={noteRef}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder={t.doneNotePh}
-              maxLength={4000}
-              rows={3}
-            />
-          </div>
-          <div className="field">
-            <span className="label">{t.attachments}</span>
-            <input ref={fileRef} type="file" multiple hidden onChange={onFiles} />
-            <div>
-              <button type="button" className="pillbtn sm line" disabled={busy} onClick={() => fileRef.current?.click()}>
-                <Paperclip className="icon" />
-                {t.attachFiles}
-              </button>
-            </div>
-            {files.length > 0 && (
-              <div className="att-chips">
-                {files.map((f, idx) => (
-                  <div key={`${f.name}-${idx}`} className="att-chip">
-                    <span className="att-chip-static">
-                      <File className="icon" />
-                      <span className="att-name">{f.name}</span>
-                      <span className="att-size tnum">{fmtSize(f.size)}</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="att-del"
-                      disabled={busy}
-                      onClick={() => setFiles((prev) => prev.filter((_, j) => j !== idx))}
-                      aria-label={t.removeAttachment}
-                      title={t.removeAttachment}
-                    >
-                      <Trash className="icon" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-        <div className="df">
-          <button className="pillbtn accent" type="submit" disabled={busy}>
-            <Check className="icon" weight="bold" />
-            {busy ? t.uploading : t.markDone}
-          </button>
-          <button className="pillbtn line" type="button" disabled={busy} onClick={skipNote}>
-            {t.skipNote}
-          </button>
-          <button className="pillbtn line" type="button" disabled={busy} onClick={s.closeCompleteTask}>
-            {t.cancel}
-          </button>
-        </div>
-      </form>
+      )}
+      <div className="acts">
+        <input ref={fileRef} type="file" multiple hidden onChange={onFiles} />
+        <button type="button" className="btn quiet sm" disabled={busy} onClick={() => fileRef.current?.click()}>
+          <Paperclip className="icon" />
+          {t.attachFiles}
+        </button>
+        {err && <span className="err">{err}</span>}
+      </div>
+    </Sheet>
+  )
+}
+
+export function Swatches({ value, onChange }: { value: Tone; onChange: (t: Tone) => void }) {
+  const { t } = useStore()
+  return (
+    <div className="swatches" role="group" aria-label={t.color}>
+      {TONES.map((k) => (
+        <button key={k} type="button" style={{ background: TONE[k][2] }} aria-pressed={value === k} aria-label={k} onClick={() => onChange(k)} />
+      ))}
     </div>
+  )
+}
+
+/** Add, rename, recolour or delete a category. */
+export function CategoryModal({ value }: { value: Category | 'new' }) {
+  const s = useStore()
+  const { t } = s
+  const nav = useNavigate()
+  const { search } = useLocation()
+  const cat = value === 'new' ? null : value
+  const [name, setName] = useState(cat?.name ?? '')
+  const [tone, setTone] = useState<Tone>(cat?.tone ?? 'violet')
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const active = s.categories.filter((c) => c.active)
+  const target = active.find((c) => c.id !== cat?.id)
+  const used = cat ? s.tasks.filter((x) => x.categoryId === cat.id).length : 0
+
+  const run = async (fn: () => Promise<void>) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await fn()
+      s.setCatEdit(null)
+    } catch (e) {
+      s.toast(t.errors[errCode(e)])
+    } finally {
+      setBusy(false)
+    }
+  }
+  const save = () =>
+    name.trim() &&
+    run(async () => {
+      const body = { name: name.trim(), tone }
+      if (cat) {
+        const r = await api<{ category: Category }>(`/categories/${cat.id}`, { method: 'PATCH', body })
+        s.setBoot((b) => ({ ...b, categories: b.categories.map((x) => (x.id === r.category.id ? r.category : x)) }))
+        s.toast(t.tSaved)
+      } else {
+        const r = await api<{ category: Category }>('/categories', { body })
+        s.setBoot((b) => ({ ...b, categories: [...b.categories, r.category] }))
+        s.toast(t.tCat)
+        nav(`/tasks?cat=${r.category.id}`)
+      }
+    })
+  const del = () =>
+    run(async () => {
+      const r = await api<{ deleted: string; reassignedTo: string | null }>(`/categories/${cat!.id}`, { method: 'DELETE' })
+      s.removeCategory(cat!.id, r.reassignedTo)
+      s.toast(t.tCatDeleted)
+      if (new URLSearchParams(search).get('cat') === cat!.id) nav('/tasks')
+    })
+
+  return (
+    <Sheet
+      title={cat ? t.editCat : t.addCat}
+      label={cat ? t.editCat : t.addCat}
+      onClose={() => s.setCatEdit(null)}
+      onSubmit={save}
+      footer={
+        sure ? (
+          <>
+            <button className="btn danger lg" type="button" disabled={busy} onClick={del}>
+              <Trash className="icon" />
+              {t.confirmDel}
+            </button>
+            <button className="btn quiet" type="button" onClick={() => setSure(false)}>
+              {t.cancel}
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="btn primary lg" type="submit" disabled={busy || !name.trim()}>
+              {!cat && <Plus className="icon" weight="bold" />}
+              {cat ? t.save : t.add}
+            </button>
+            {cat && target && (
+              <button className="btn quiet end" type="button" onClick={() => setSure(true)}>
+                <Trash className="icon" />
+                {t.del}
+              </button>
+            )}
+          </>
+        )
+      }
+    >
+      <div className="field">
+        <label htmlFor="cat-name">{t.catName}</label>
+        <input id="cat-name" dir="auto" data-first value={name} onChange={(e) => setName(e.target.value)} placeholder={t.catNamePh} autoComplete="off" maxLength={60} />
+      </div>
+      <div className="field">
+        <span className="label">{t.color}</span>
+        <Swatches value={tone} onChange={setTone} />
+      </div>
+      {sure && target && <p className="warn soft">{t.deleteCatWarn(used, target.name)}</p>}
+    </Sheet>
   )
 }

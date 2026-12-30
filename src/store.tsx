@@ -1,10 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { toDay } from '../shared/dates'
 import type { Bootstrap, Category, Lang, Person, Project, Task, TaskDetail } from '../shared/types'
 import { DICTS, type Dict } from './i18n'
 import { api } from './lib/api'
 
 export type NewTaskDefaults = { projectId?: string | null; categoryId?: string; status?: Task['status']; due?: string }
+
+type ToastAction = { label: string; run: () => void }
 
 type Store = {
   me: Bootstrap['me']
@@ -19,16 +22,19 @@ type Store = {
   lang: Lang
   t: Dict
   today: string
-  toast: (msg: string) => void
-  toastMsg: { text: string; n: number } | null
+  toast: (msg: string, action?: ToastAction) => void
+  toastMsg: { text: string; n: number; action?: ToastAction } | null
   setLang: (l: Lang) => void
   /** Put a task the API returned into the list (new or changed). */
   putTask: (task: TaskDetail | Task) => void
+  /** Show a change to a task at once, before the server has answered. */
+  showTask: (task: Task) => void
   /** Reload project counts after task changes. */
   reloadProjects: () => Promise<void>
   putProject: (p: Project) => void
   setBoot: (fn: (b: Bootstrap) => Bootstrap) => void
   removeCategory: (id: string, reassignedTo: string | null) => void
+  /** The open task lives in the address (?task=), so Back closes it and a link opens it. */
   openTaskId: string | null
   openTask: (id: string | null) => void
   completingTask: Task | null
@@ -41,6 +47,11 @@ type Store = {
   closeNewTask: () => void
   newProject: boolean
   setNewProject: (v: boolean) => void
+  /** The category being edited, or 'new'. */
+  catEdit: Category | 'new' | null
+  setCatEdit: (c: Category | 'new' | null) => void
+  panel: 'search' | 'more' | null
+  setPanel: (p: 'search' | 'more' | null) => void
   flash: string | null
   setFlash: (id: string | null) => void
 }
@@ -85,12 +96,13 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
   const [projects, setProjects] = useState<Project[]>(() => cached?.projects ?? [])
   const [loaded, setLoaded] = useState(() => !!cached)
   const [today, setToday] = useState(() => toDay(new Date()))
-  const [toastMsg, setToastMsg] = useState<{ text: string; n: number } | null>(null)
-  const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+  const [toastMsg, setToastMsg] = useState<Store['toastMsg']>(null)
   const [completingTask, setCompletingTask] = useState<Task | null>(null)
   const [lastTaskDetail, setLastTaskDetail] = useState<{ task: TaskDetail; n: number } | null>(null)
   const [newTask, setNewTask] = useState<NewTaskDefaults | null>(null)
   const [newProject, setNewProject] = useState(false)
+  const [catEdit, setCatEdit] = useState<Store['catEdit']>(null)
+  const [panel, setPanel] = useState<Store['panel']>(null)
   const [flash, setFlashState] = useState<string | null>(null)
   const todayRef = useRef(today)
   todayRef.current = today
@@ -138,7 +150,31 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
   }, [lang, t.dir])
 
   const toastN = useRef(0)
-  const toast = useCallback((text: string) => setToastMsg({ text, n: ++toastN.current }), [])
+  const toast = useCallback((text: string, action?: ToastAction) => setToastMsg({ text, action, n: ++toastN.current }), [])
+
+  const nav = useNavigate()
+  const loc = useLocation()
+  const locRef = useRef(loc)
+  locRef.current = loc
+  const openTaskId = useMemo(() => new URLSearchParams(loc.search).get('task'), [loc.search])
+  const openTask = useCallback(
+    (id: string | null) => {
+      const { pathname, search, state } = locRef.current
+      const q = new URLSearchParams(search)
+      const had = q.has('task')
+      if (id) {
+        q.set('task', id)
+        nav({ pathname, search: `?${q}` }, { replace: had, state: { layer: true } })
+      } else if (had) {
+        if (state?.layer) nav(-1)
+        else {
+          q.delete('task')
+          nav({ pathname, search: q.size ? `?${q}` : '' }, { replace: true })
+        }
+      }
+    },
+    [nav],
+  )
 
   const flashTimer = useRef<ReturnType<typeof setTimeout>>()
   const setFlash = useCallback((id: string | null) => {
@@ -157,6 +193,11 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
     },
     [reloadProjects],
   )
+
+  const showTask = useCallback((task: Task) => {
+    const row = toTask(task)
+    setTasks((list) => list.map((x) => (x.id === row.id ? row : x)))
+  }, [])
 
   const setPersonPhoto = useCallback((userId: string, photoUrl: string | null) => {
     setBootState((b) => ({
@@ -197,16 +238,20 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
       toast,
       toastMsg,
       setLang: (l) => {
+        // Before React draws: open menus and sliding thumbs measure themselves against the page's direction.
+        document.documentElement.lang = l
+        document.documentElement.dir = DICTS[l].dir
         setBootState((b) => ({ ...b, me: { ...b.me, lang: l } }))
         api('/me', { method: 'PATCH', body: { lang: l } }).catch(() => {})
       },
       putTask,
+      showTask,
       reloadProjects,
       putProject: (p) => setProjects((list) => (list.some((x) => x.id === p.id) ? list.map((x) => (x.id === p.id ? p : x)) : [...list, p])),
       setBoot: setBootState,
       removeCategory,
       openTaskId,
-      openTask: setOpenTaskId,
+      openTask,
       completingTask,
       startCompleteTask: setCompletingTask,
       closeCompleteTask: () => setCompletingTask(null),
@@ -217,10 +262,14 @@ export function StoreProvider({ boot: initial, children }: { boot: Bootstrap; ch
       closeNewTask: () => setNewTask(null),
       newProject,
       setNewProject,
+      catEdit,
+      setCatEdit,
+      panel,
+      setPanel,
       flash,
       setFlash,
     }
-  }, [boot, tasks, projects, loaded, lang, t, today, toast, toastMsg, putTask, reloadProjects, removeCategory, openTaskId, completingTask, lastTaskDetail, setPersonPhoto, newTask, newProject, flash, setFlash])
+  }, [boot, tasks, projects, loaded, lang, t, today, toast, toastMsg, putTask, showTask, reloadProjects, removeCategory, openTaskId, openTask, completingTask, lastTaskDetail, setPersonPhoto, newTask, newProject, catEdit, panel, flash, setFlash])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

@@ -1,431 +1,357 @@
 import {
-  Bell,
-  CalendarDots,
+  CalendarBlank,
+  CaretLeft,
+  CaretUpDown,
+  CaretRight,
+  DotsThree,
   DownloadSimple,
   FolderSimple,
-  GlobeSimple,
   House,
-  List,
-  Moon,
-  PencilSimple,
+  MagnifyingGlass,
   Plus,
-  SealCheck,
+  Receipt,
   SignOut,
   SquaresFour,
-  Trash,
+  UserCircle,
   UsersThree,
-  Wallet,
+  type Icon,
 } from '@phosphor-icons/react'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { dueState } from '../../shared/dates'
-import { TONES, type Category, type Tone } from '../../shared/types'
-import { api, errCode } from '../lib/api'
-import { fmtDateTime, fmtLastSeen, isRecentlySeen } from '../lib/format'
+import type { Lang } from '../../shared/types'
+import { isRecentlySeen } from '../lib/format'
+import { anyLayerOpen, useIsPhone, useThumb } from '../lib/hooks'
 import { canPromptInstall, isStandalone, onInstallChange, promptInstall } from '../lib/pwa'
+import { getTheme, setTheme, type Theme } from '../lib/theme'
 import { useStore } from '../store'
-import { Avatar, Spark, TONE } from './ui'
+import { usePopover } from './Pickers'
+import { Seg } from './Seg'
+import { Sheet } from './Sheet'
+import { Avatar, Kbd, Spark, TONE } from './ui'
 
-const MenuCtx = createContext<() => void>(() => {})
+/** Where you are, as one of the main places. */
+function useWhere() {
+  const loc = useLocation()
+  const params = new URLSearchParams(loc.search)
+  const p = loc.pathname
+  const cat = p === '/tasks' ? params.get('cat') : null
+  const cal = p === '/tasks' && !cat && params.get('view') === 'cal'
+  return { path: p, cat, place: p === '/' ? 'today' : cal ? 'calendar' : cat ? 'cat' : p.startsWith('/projects') ? 'projects' : p.slice(1) }
+}
 
-export function MenuButton() {
-  const open = useContext(MenuCtx)
-  const { t } = useStore()
+function useCounts() {
+  const { tasks, projects, today } = useStore()
+  const open = tasks.filter((x) => x.status !== 'done')
+  const late = open.filter((x) => dueState(x.due, false, today).kind === 'late')
+  return { open, late, active: projects.filter((p) => p.status === 'active').length }
+}
+
+export function LangSeg({ className }: { className?: string }) {
+  const s = useStore()
   return (
-    <button className="pillbtn menu-btn" onClick={open} aria-label={t.menu}>
-      <List className="icon" />
-    </button>
+    <Seg<Lang>
+      className={className}
+      label={s.t.language}
+      value={s.lang}
+      onChange={s.setLang}
+      options={[
+        { v: 'ar', label: 'عربي' },
+        { v: 'en', label: 'English' },
+      ]}
+    />
   )
 }
 
-export function toggleTheme() {
-  const r = document.documentElement
-  const cur = r.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-  r.dataset.theme = cur === 'dark' ? 'light' : 'dark'
-  try {
-    localStorage.setItem('sb-theme', r.dataset.theme)
-  } catch {}
+export function ThemeSeg({ className }: { className?: string }) {
+  const { t } = useStore()
+  const [theme, set] = useState<Theme>(getTheme)
+  return (
+    <Seg<Theme>
+      className={className}
+      label={t.theme}
+      value={theme}
+      onChange={(v) => {
+        set(v)
+        setTheme(v)
+      }}
+      options={(['auto', 'light', 'dark'] as Theme[]).map((v) => ({ v, label: t.themes[v] }))}
+    />
+  )
 }
 
-function Sidebar({ open, onClose, onSignOut }: { open: boolean; onClose: () => void; onSignOut: () => void }) {
+export function useInstall() {
+  const [can, setCan] = useState(canPromptInstall)
+  useEffect(() => onInstallChange(() => setCan(canPromptInstall())), [])
+  return can && !isStandalone()
+}
+
+function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
   const s = useStore()
-  const { t, tasks, today } = s
-  const loc = useLocation()
-  const params = new URLSearchParams(loc.search)
-  const openTasks = tasks.filter((x) => x.status !== 'done')
-  const lateTasks = openTasks.filter((x) => dueState(x.due, false, today).kind === 'late')
-  const [adding, setAdding] = useState(false)
-  const [tone, setTone] = useState<Tone>('violet')
-  const nameRef = useRef<HTMLInputElement>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [editName, setEditName] = useState('')
-  const [editTone, setEditTone] = useState<Tone>('grey')
-  const [confirmDel, setConfirmDel] = useState(false)
-  const [catBusy, setCatBusy] = useState(false)
-  const editRef = useRef<HTMLInputElement>(null)
-  const nav = useNavigate()
-  const admin = s.me.role === 'admin'
-  const [canInstall, setCanInstall] = useState(canPromptInstall)
-  const [now, setNow] = useState(() => Date.now())
-
-  useEffect(() => onInstallChange(() => setCanInstall(canPromptInstall())), [])
-  useEffect(() => {
-    if (!admin) return
-    const id = setInterval(() => setNow(Date.now()), 60_000)
-    return () => clearInterval(id)
-  }, [admin])
-
-  useEffect(() => {
-    if (adding) setTimeout(() => nameRef.current?.focus(), 0)
-  }, [adding])
-
-  useEffect(() => {
-    if (editingId) setTimeout(() => editRef.current?.focus(), 0)
-  }, [editingId])
-
-  const path = loc.pathname
-  const isTasks = path === '/tasks'
-  const cur = (on: boolean) => ({ 'aria-current': on ? ('true' as const) : undefined })
-
-  const addCategory = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const name = nameRef.current?.value.trim()
-    if (!name) return
-    try {
-      const r = await api<{ category: Category }>('/categories', { body: { name, tone } })
-      s.setBoot((b) => ({ ...b, categories: [...b.categories, r.category] }))
-      setAdding(false)
-      s.toast(t.tCat)
-      nav(`/tasks?cat=${r.category.id}`)
-      onClose()
-    } catch (err) {
-      s.toast(t.errors[errCode(err)])
-    }
-  }
-
-  const startEditCat = (c: Category) => {
-    setAdding(false)
-    setEditingId(c.id)
-    setEditName(c.name)
-    setEditTone(c.tone)
-    setConfirmDel(false)
-  }
-
-  const saveCategory = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!editingId || catBusy) return
-    const name = editName.trim()
-    if (!name) return
-    setCatBusy(true)
-    try {
-      const r = await api<{ category: Category }>(`/categories/${editingId}`, { method: 'PATCH', body: { name, tone: editTone } })
-      s.setBoot((b) => ({ ...b, categories: b.categories.map((x) => (x.id === r.category.id ? r.category : x)) }))
-      setEditingId(null)
-      s.toast(t.tSaved)
-    } catch (err) {
-      s.toast(t.errors[errCode(err)])
-    } finally {
-      setCatBusy(false)
-    }
-  }
-
-  const deleteCategory = async (id: string) => {
-    if (catBusy) return
-    setCatBusy(true)
-    try {
-      const r = await api<{ deleted: string; reassignedTo: string | null }>(`/categories/${id}`, { method: 'DELETE' })
-      s.removeCategory(id, r.reassignedTo)
-      setEditingId(null)
-      setConfirmDel(false)
-      s.toast(t.tCatDeleted)
-      if (isTasks && params.get('cat') === id) nav('/tasks')
-    } catch (err) {
-      s.toast(t.errors[errCode(err)])
-    } finally {
-      setCatBusy(false)
-    }
-  }
-
-  const activeCats = s.categories.filter((c) => c.active)
-
-  const activeProjects = s.projects.filter((p) => p.status === 'active').sort((a, b) => a.due.localeCompare(b.due))
-
+  const { t } = s
+  const { open, setOpen, btn, close, render } = usePopover()
+  const install = useInstall()
   return (
-    <aside className={`side ${open ? 'on' : ''}`} onClick={(e) => (e.target as HTMLElement).closest('a') && onClose()}>
-      <div className="brand">
+    <>
+      <button type="button" ref={btn} className="me" aria-haspopup="dialog" aria-expanded={open} title={s.me.name} onClick={() => setOpen(!open)}>
+        <Avatar id={s.me.id} size={38} />
+        <span>
+          <b>{s.me.name}</b>
+          <small>{s.me.role === 'admin' ? t.admin : t.member}</small>
+        </span>
+        <CaretUpDown className="icon" weight="bold" />
+      </button>
+      {render(
+        <div className="acct">
+          <Link className="opt" to="/account" onClick={() => close(false)}>
+            <UserCircle className="icon" />
+            <span>{t.account}</span>
+          </Link>
+          <div className="acct-f">
+            <span>{t.language}</span>
+            <LangSeg className="wide" />
+          </div>
+          <div className="acct-f">
+            <span>{t.theme}</span>
+            <ThemeSeg className="wide" />
+          </div>
+          {install && (
+            <button type="button" className="opt" onClick={() => promptInstall().catch(() => {})}>
+              <DownloadSimple className="icon" />
+              <span>{t.installApp}</span>
+            </button>
+          )}
+          <button type="button" className="opt" onClick={onSignOut}>
+            <SignOut className="icon flip" />
+            <span>{t.signOut}</span>
+          </button>
+        </div>,
+        'dialog',
+        'pad',
+      )}
+    </>
+  )
+}
+
+function Sidebar({ onSignOut }: { onSignOut: () => void }) {
+  const s = useStore()
+  const { t } = s
+  const { cat, place, path } = useWhere()
+  const { open, late, active } = useCounts()
+  const nav = useRef<HTMLElement>(null)
+  const cats = s.categories.filter((c) => c.active)
+  useThumb(nav, '[aria-current="page"]', [place, cat, s.lang, cats.length, s.tasks.length])
+  const here = s.people.filter((p) => p.active && p.id !== s.me.id && isRecentlySeen(p.lastSeenAt))
+
+  const item = (to: string, id: string, Ico: Icon, label: string, end?: ReactNode) => (
+    <Link key={id} to={to} className="nav-i" aria-current={place === id ? 'page' : undefined} title={label}>
+      <Ico className="icon" weight={place === id ? 'fill' : 'regular'} />
+      <span>{label}</span>
+      {end}
+    </Link>
+  )
+  return (
+    <aside className="side">
+      <Link to="/" className="brand" aria-label={t.brand}>
         <Spark />
         <span>{t.brand}</span>
-      </div>
-      <div className="side-scroll">
-        <div className="sgroup">
-          <div className="slabel">{t.menu}</div>
-          <Link className="sitem" to="/" {...cur(path === '/')}>
-            <House className="icon" weight="fill" />
-            <span>{t.overview}</span>
-            {lateTasks.length > 0 && <span className="badge red tnum">{lateTasks.length}</span>}
-          </Link>
-          <Link className="sitem" to="/tasks" {...cur(isTasks && !params.get('cat') && params.get('view') !== 'cal')}>
-            <SquaresFour className="icon" weight="fill" />
-            <span>{t.board}</span>
-            <span className="badge tnum">{openTasks.length}</span>
-          </Link>
-          <Link className="sitem" to="/projects" {...cur(path.startsWith('/projects'))}>
-            <FolderSimple className="icon" weight="fill" />
-            <span>{t.projects}</span>
-            <span className="badge ghost tnum">{activeProjects.length}</span>
-          </Link>
-          <Link className="sitem" to="/tasks?view=cal" {...cur(isTasks && params.get('view') === 'cal' && !params.get('cat'))}>
-            <CalendarDots className="icon" weight="fill" />
-            <span>{t.calendar}</span>
-          </Link>
-          <Link className="sitem" to="/billing" {...cur(path === '/billing')}>
-            <Wallet className="icon" weight="fill" />
-            <span>{t.billing}</span>
-          </Link>
-        </div>
-
-        <div className="sgroup">
-          <div className="slabel">
-            {t.cats}
-            <button
-              onClick={() => {
-                setEditingId(null)
-                setAdding(!adding)
-              }}
-              aria-label={t.addCat}
-              aria-expanded={adding}
-            >
-              <Plus className="icon" weight="bold" />
-            </button>
-          </div>
-          {activeCats.map((c) => {
-            if (admin && editingId === c.id) {
-              const usedCount = tasks.filter((x) => x.categoryId === c.id).length
-              const fallback = activeCats.find((x) => x.id !== c.id)
-              return (
-                <form key={c.id} className="add-cat" onSubmit={saveCategory}>
-                  <input
-                    ref={editRef}
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    placeholder={t.catName}
-                    aria-label={t.catName}
-                    autoComplete="off"
-                    maxLength={60}
-                  />
-                  <div className="swatches">
-                    {TONES.map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        style={{ background: TONE[k][2] }}
-                        aria-pressed={editTone === k}
-                        aria-label={k}
-                        onClick={() => setEditTone(k)}
-                      />
-                    ))}
-                  </div>
-                  {confirmDel ? (
-                    <>
-                      {usedCount > 0 && fallback && <div className="add-cat-warn">{t.deleteCatWarn(usedCount, fallback.name)}</div>}
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button className="sbtn danger" type="button" disabled={catBusy} onClick={() => deleteCategory(c.id)}>
-                          <Trash className="icon" />
-                          {t.confirmDel}
-                        </button>
-                        <button className="sbtn" type="button" disabled={catBusy} onClick={() => setConfirmDel(false)}>
-                          {t.cancel}
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button className="sbtn primary" type="submit" disabled={catBusy || !editName.trim()}>
-                        {t.save}
-                      </button>
-                      <button className="sbtn" type="button" disabled={catBusy} onClick={() => setEditingId(null)}>
-                        {t.cancel}
-                      </button>
-                      {activeCats.length > 1 && (
-                        <button
-                          className="sbtn danger"
-                          type="button"
-                          style={{ marginInlineStart: 'auto', padding: '0 10px' }}
-                          disabled={catBusy}
-                          aria-label={t.del}
-                          title={t.del}
-                          onClick={() => setConfirmDel(true)}
-                        >
-                          <Trash className="icon" />
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </form>
-              )
-            }
-            const n = openTasks.filter((x) => x.categoryId === c.id).length
-            const late = lateTasks.filter((x) => x.categoryId === c.id).length
-            return (
-              <div key={c.id} className="sitem-row">
-                <Link className="sitem" to={`/tasks?cat=${c.id}`} {...cur(isTasks && params.get('cat') === c.id)}>
-                  <span className="cdot" style={{ background: TONE[c.tone][2] }} />
-                  <span className="sitem-name">{c.name}</span>
-                  {late ? (
-                    <span className="badge red tnum" title={`${late} ${t.lateS}`}>
-                      {late}
-                    </span>
-                  ) : (
-                    <span className="badge ghost tnum">{n}</span>
-                  )}
-                </Link>
-                {admin && (
-                  <button
-                    type="button"
-                    className="sitem-edit"
-                    aria-label={t.editCat}
-                    title={t.editCat}
-                    onClick={() => startEditCat(c)}
-                  >
-                    <PencilSimple className="icon" />
-                  </button>
-                )}
-              </div>
-            )
-          })}
-          {adding && (
-            <form className="add-cat" onSubmit={addCategory}>
-              <input ref={nameRef} placeholder={t.catName} aria-label={t.catName} autoComplete="off" maxLength={60} />
-              <div className="swatches">
-                {TONES.map((k) => (
-                  <button key={k} type="button" style={{ background: TONE[k][2] }} aria-pressed={tone === k} aria-label={k} onClick={() => setTone(k)} />
-                ))}
-              </div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button className="sbtn primary" type="submit">
-                  {t.add}
-                </button>
-                <button className="sbtn" type="button" onClick={() => setAdding(false)}>
-                  {t.cancel}
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-
-        <div className="sgroup">
-          <div className="slabel">
-            {t.members}
-            <button onClick={() => (nav('/team'), onClose())} aria-label={t.team}>
-              <UsersThree className="icon" weight="bold" />
-            </button>
-          </div>
-          {s.people
-            .filter((p) => p.active)
-            .map((p) => {
-              const mine = openTasks.filter((x) => x.assigneeIds.includes(p.id))
-              const late = mine.filter((x) => dueState(x.due, false, today).kind === 'late').length
-              return (
-                <div className="member" key={p.id}>
-                  <Avatar id={p.id} />
-                  <div>
-                    <b>{p.name}</b>
-                    <small className="tnum">
-                      {mine.length} {t.open}
-                      {late > 0 && (
-                        <>
-                          {' · '}
-                          <span style={{ color: '#ff8189' }}>
-                            {late} {t.lateS}
-                          </span>
-                        </>
-                      )}
-                    </small>
-                    {admin && p.lastSeenAt !== undefined && (
-                      <small
-                        className={`tnum seen ${isRecentlySeen(p.lastSeenAt, now) ? 'on' : ''}`}
-                        title={p.lastSeenAt ? fmtDateTime(s.lang, p.lastSeenAt) : undefined}
-                      >
-                        {isRecentlySeen(p.lastSeenAt, now) && <span className="seen-dot" aria-hidden="true" />}
-                        {fmtLastSeen(s.lang, t, p.lastSeenAt, now)}
-                      </small>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-        </div>
-      </div>
-
-      <div className="side-foot">
-        {canInstall && !isStandalone() && (
-          <button
-            type="button"
-            className="sbtn primary"
-            style={{ justifyContent: 'center' }}
-            onClick={() => {
-              promptInstall().catch(() => {})
-            }}
-          >
-            <DownloadSimple className="icon" weight="bold" />
-            {t.installApp}
-          </button>
+      </Link>
+      <button type="button" className="btn primary new" onClick={() => s.openNewTask(cat ? { categoryId: cat } : path.startsWith('/projects/') ? { projectId: path.split('/')[2] } : {})} title={t.newTask}>
+        <Plus className="icon" weight="bold" />
+        <span>{t.newTask}</span>
+        <Kbd>N</Kbd>
+      </button>
+      <nav className="nav noscroll" ref={nav} aria-label={t.brand}>
+        <span className="thumb" />
+        {item('/', 'today', House, t.today, late.length > 0 && <b className="badge late tnum">{late.length}</b>)}
+        {item('/tasks', 'tasks', SquaresFour, t.board, <b className="badge tnum">{open.length}</b>)}
+        {item('/projects', 'projects', FolderSimple, t.projects, <b className="badge tnum">{active}</b>)}
+        {item('/tasks?view=cal', 'calendar', CalendarBlank, t.calendar)}
+        {item(
+          '/team',
+          'team',
+          UsersThree,
+          t.team,
+          here.length > 0 && (
+            <span className="here" title={t.seenNow}>
+              {here.slice(0, 3).map((p) => (
+                <Avatar key={p.id} id={p.id} size={24} online />
+              ))}
+            </span>
+          ),
         )}
-        <Link className="side-me" to="/team">
-          <Avatar id={s.me.id} />
-          <div className="side-me-info">
-            <b>{s.me.name}</b>
-            <small>{s.me.role === 'admin' ? t.admin : t.member}</small>
-          </div>
-        </Link>
-        <div className="side-actions">
-          <button className="sbtn" onClick={() => s.setLang(s.lang === 'ar' ? 'en' : 'ar')}>
-            <GlobeSimple className="icon" />
-            {t.langSwitch}
-          </button>
-          <button
-            className="sbtn"
-            onClick={() => {
-              nav('/team')
-              onClose()
-            }}
-            aria-label={t.notifications}
-            title={t.notifications}
-          >
-            <Bell className="icon" />
-          </button>
-          <button className="sbtn" onClick={toggleTheme} aria-label={t.theme} title={t.theme}>
-            <Moon className="icon" />
-          </button>
-          <button className="sbtn" onClick={onSignOut} aria-label={t.signOut} title={t.signOut}>
-            <SignOut className="icon flip" />
+        {item('/billing', 'billing', Receipt, t.billing)}
+        <div className="nav-l">
+          {t.cats}
+          <button type="button" onClick={() => s.setCatEdit('new')} aria-label={t.addCat} title={t.addCat}>
+            <Plus className="icon" weight="bold" />
           </button>
         </div>
-      </div>
+        {cats.map((c) => {
+          const n = open.filter((x) => x.categoryId === c.id).length
+          const l = late.filter((x) => x.categoryId === c.id).length
+          return (
+            <Link key={c.id} to={`/tasks?cat=${c.id}`} className="nav-i cat-i" aria-current={cat === c.id ? 'page' : undefined} title={c.name}>
+              <i style={{ background: TONE[c.tone][2] }} />
+              <span>{c.name}</span>
+              <b className={`badge tnum ${l ? 'late' : ''}`} title={l ? t.lateTasks(l) : undefined}>
+                {l || n}
+              </b>
+            </Link>
+          )
+        })}
+      </nav>
+      <AccountMenu onSignOut={onSignOut} />
     </aside>
   )
 }
 
-function BottomNav() {
-  const { t, openNewTask } = useStore()
-  const loc = useLocation()
+function TabBar() {
+  const s = useStore()
+  const { t } = s
+  const { place, cat, path } = useWhere()
+  const { late } = useCounts()
+  const tab = (to: string, on: boolean, Ico: Icon, label: string, n = 0) => (
+    <Link to={to} aria-current={on ? 'page' : undefined}>
+      <span>
+        <Ico className="icon" weight={on ? 'fill' : 'regular'} />
+        {n > 0 && <b className="tnum">{n}</b>}
+      </span>
+      {label}
+    </Link>
+  )
+  return (
+    <nav className="tabs" aria-label={t.brand}>
+      {tab('/', place === 'today', House, t.today, late.length)}
+      {tab('/tasks', path === '/tasks', SquaresFour, t.board)}
+      <button type="button" className="plus" onClick={() => s.openNewTask(cat ? { categoryId: cat } : path.startsWith('/projects/') ? { projectId: path.split('/')[2] } : {})} aria-label={t.newTask}>
+        <Plus className="icon" weight="bold" />
+      </button>
+      {tab('/projects', place === 'projects', FolderSimple, t.projects)}
+      <button type="button" onClick={() => s.setPanel('more')} aria-current={['team', 'billing', 'account'].includes(place) ? 'page' : undefined}>
+        <span>
+          <DotsThree className="icon" weight="bold" />
+        </span>
+        {t.more}
+      </button>
+    </nav>
+  )
+}
+
+/** Everything that does not fit in the phone's tab bar. */
+export function MoreSheet({ onSignOut }: { onSignOut: () => void }) {
+  const s = useStore()
+  const { t } = s
   const nav = useNavigate()
-  const p = loc.pathname
-  const item = (to: string, on: boolean, Icon: typeof House, label: string) => (
-    <button onClick={() => nav(to)} aria-current={on ? 'true' : undefined} aria-label={label}>
-      <Icon className="icon" weight="fill" />
+  const install = useInstall()
+  const go = (to: string) => () => {
+    s.setPanel(null)
+    nav(to)
+  }
+  const item = (Ico: Icon, label: string, run: () => void, chevron = true) => (
+    <button type="button" className="opt lg" onClick={run}>
+      <Ico className="icon" />
       <span>{label}</span>
+      {chevron && <CaretRight className="icon flip end" />}
     </button>
   )
   return (
-    <nav className="bnav">
-      {item('/', p === '/', House, t.overview)}
-      {item('/tasks', p === '/tasks', SquaresFour, t.board)}
-      {item('/projects', p.startsWith('/projects'), FolderSimple, t.projects)}
-      <button className="plus" onClick={() => openNewTask()} aria-label={t.newTask}>
-        <Plus className="icon" weight="bold" />
-      </button>
-    </nav>
+    <Sheet
+      label={t.more}
+      onClose={() => s.setPanel(null)}
+      head={
+        <button type="button" className="me light" onClick={go('/account')}>
+          <Avatar id={s.me.id} size={44} />
+          <span>
+            <b>{s.me.name}</b>
+            <small>{t.account}</small>
+          </span>
+        </button>
+      }
+    >
+      <div className="opts">
+        {item(CalendarBlank, t.calendar, go('/tasks?view=cal'))}
+        {item(UsersThree, t.team, go('/team'))}
+        {item(Receipt, t.billing, go('/billing'))}
+      </div>
+      <div className="field">
+        <span className="label">{t.cats}</span>
+        <div className="chips wrap">
+          {s.categories
+            .filter((c) => c.active)
+            .map((c) => (
+              <button key={c.id} type="button" className="chip" onClick={go(`/tasks?cat=${c.id}`)}>
+                <i style={{ background: TONE[c.tone][2] }} />
+                {c.name}
+              </button>
+            ))}
+          <button
+            type="button"
+            className="chip"
+            onClick={() => {
+              s.setPanel(null)
+              s.setCatEdit('new')
+            }}
+          >
+            <Plus className="icon" weight="bold" />
+            {t.addCat}
+          </button>
+        </div>
+      </div>
+      <div className="field">
+        <span className="label">{t.language}</span>
+        <LangSeg className="wide" />
+      </div>
+      <div className="field">
+        <span className="label">{t.theme}</span>
+        <ThemeSeg className="wide" />
+      </div>
+      <div className="opts">
+        {install && item(DownloadSimple, t.installApp, () => promptInstall().catch(() => {}), false)}
+        <button type="button" className="opt lg" onClick={onSignOut}>
+          <SignOut className="icon flip" />
+          <span>{t.signOut}</span>
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+/** The top of every page: its name, what is beside it, and on a phone search and your account. */
+export function PageHead({ title, back, sub, count, beside, children, className = '' }: { title: ReactNode; back?: { to: string; label: string }; sub?: ReactNode; count?: number; beside?: ReactNode; children?: ReactNode; className?: string }) {
+  const s = useStore()
+  const { t } = s
+  const phone = useIsPhone()
+  return (
+    <header className={`ph a ${className}`} style={{ '--i': 0 } as CSSProperties}>
+      {back && (
+        <Link className="back" to={back.to}>
+          <CaretLeft className="icon flip" weight="bold" />
+          {back.label}
+        </Link>
+      )}
+      <div className="ph-t">
+        <h1>
+          {title}
+          {count !== undefined && <span className="tnum">{count}</span>}
+        </h1>
+        {sub && <p>{sub}</p>}
+      </div>
+      {beside}
+      <span className="grow" />
+      {phone ? (
+        <button type="button" className="ico filled" onClick={() => s.setPanel('search')} aria-label={t.find}>
+          <MagnifyingGlass className="icon" />
+        </button>
+      ) : (
+        <button type="button" className="btn soft findbtn" onClick={() => s.setPanel('search')} title={t.find}>
+          <MagnifyingGlass className="icon" />
+          <span>{t.find}</span>
+          <Kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</Kbd>
+        </button>
+      )}
+      {children}
+    </header>
   )
 }
 
@@ -435,8 +361,8 @@ function Toast() {
   useEffect(() => {
     if (!toastMsg) return
     setOn(false)
-    const a = requestAnimationFrame(() => setOn(true))
-    const b = setTimeout(() => setOn(false), 2400)
+    const a = requestAnimationFrame(() => requestAnimationFrame(() => setOn(true)))
+    const b = setTimeout(() => setOn(false), toastMsg.action ? 5000 : 2600)
     return () => {
       cancelAnimationFrame(a)
       clearTimeout(b)
@@ -444,53 +370,72 @@ function Toast() {
   }, [toastMsg])
   return (
     <div className={`toast ${on ? 'on' : ''}`} role="status" aria-live="polite">
-      <SealCheck className="icon" weight="fill" />
+      <Spark />
       <span>{toastMsg?.text}</span>
+      {toastMsg?.action && (
+        <button
+          type="button"
+          tabIndex={on ? 0 : -1}
+          onClick={() => {
+            setOn(false)
+            toastMsg.action!.run()
+          }}
+        >
+          {toastMsg.action.label}
+        </button>
+      )}
     </div>
   )
 }
 
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+const PLACES = ['/', '/tasks', '/projects', '/tasks?view=cal', '/team', '/billing']
+
 export function Shell({ children, overlays, onSignOut }: { children: ReactNode; overlays: ReactNode; onSignOut: () => void }) {
   const s = useStore()
-  const [side, setSide] = useState(false)
+  const phone = useIsPhone()
+  const nav = useNavigate()
   const loc = useLocation()
-  useEffect(() => setSide(false), [loc.pathname, loc.search])
-  const scrim = side || !!s.openTaskId || !!s.newTask || s.newProject || !!s.completingTask
+  const store = useRef(s)
+  store.current = s
 
   useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [loc.pathname])
+
+  // Keys work on an Arabic layout too: they go by place on the keyboard, not by letter.
+  useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      if (s.completingTask) s.closeCompleteTask()
-      else if (s.newTask) s.closeNewTask()
-      else if (s.newProject) s.setNewProject(false)
-      else if (s.openTaskId) s.openTask(null)
-      else setSide(false)
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') {
+        e.preventDefault()
+        store.current.setPanel('search')
+        return
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || anyLayerOpen()) return
+      if (e.code === 'KeyN') {
+        e.preventDefault()
+        store.current.openNewTask()
+      } else if (e.code === 'Slash') {
+        e.preventDefault()
+        const filter = document.querySelector<HTMLInputElement>('[data-filter]')
+        if (filter) filter.focus()
+        else store.current.setPanel('search')
+      } else if (/^Digit[1-6]$/.test(e.code)) nav(PLACES[Number(e.code[5]) - 1])
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
-  }, [s])
+  }, [nav])
 
   return (
-    <MenuCtx.Provider value={() => setSide(true)}>
-      <div className="shell">
-        <div className="app">
-          <Sidebar open={side} onClose={() => setSide(false)} onSignOut={onSignOut} />
-          <main className="main">{children}</main>
-        </div>
+    <>
+      <div className="app">
+        {!phone && <Sidebar onSignOut={onSignOut} />}
+        <main className="main">{children}</main>
       </div>
-      <BottomNav />
-      <div
-        className={`scrim ${scrim ? 'on' : ''}`}
-        onClick={() => {
-          if (s.completingTask) s.closeCompleteTask()
-          else if (s.newTask) s.closeNewTask()
-          else if (s.newProject) s.setNewProject(false)
-          else if (side) setSide(false)
-          else s.openTask(null)
-        }}
-      />
+      {phone && <TabBar />}
       {overlays}
       <Toast />
-    </MenuCtx.Provider>
+    </>
   )
 }
+

@@ -2,12 +2,16 @@
 
 The SparkLight team's project board. Every project and every task has a deadline; moving one needs a reason and is logged for the team to see.
 
-- **Projects**: a deadline, a lead, a category, progress and their own board.
-- **Tasks**: required deadline, status (To Do, In Progress, Review, Complete), priority, assignee and helpers, checklist, comments, deadline history.
-- **Views**: overview (late work first), board with drag and drop, list grouped by deadline, calendar.
-- **Categories**: anyone adds one; only an admin turns one off (never deleted).
+- **Projects**: a deadline, leads and members, progress and their own board, all on one time scale.
+- **Tasks**: required deadline, status (To do, In progress, Review, Done), priority, people, checklist, files, comments, deadline history.
+- **Views**: Today (late work first, then the next two weeks), board with drag and drop, list grouped by deadline, calendar.
+- **Categories**: anyone adds one; only an admin edits or deletes one (its tasks move to another).
 - **Team**: email and password sign-in; an admin adds people and can turn an account off.
+- **Billing**: subscriptions, who pays, logged payments.
+- Search from anywhere with Ctrl K; N starts a new task.
 - Arabic (right to left) and English, light and dark, phone first.
+
+Every deadline is drawn as a fuse: one tick is one day, and the spark is today.
 
 Stack: React + Vite, a Cloudflare Worker with Hono, D1 with Drizzle. One Worker serves the app and `/api`.
 

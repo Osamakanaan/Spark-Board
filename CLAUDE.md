@@ -13,6 +13,11 @@ Spark Board: the SparkLight team's project and task board. See README.md for fea
 
 ## Frontend
 
-- Design approved by Osama (v4 mockup): flat colours, no gradients, one thin scrollbar style, roomy charcoal sidebar, custom dropdowns and date picker (never native `<select>` or `<input type=date>`), Phosphor icons, meaningful motion. Tokens and components live in `src/styles.css`.
-- Copy lives in `src/i18n.ts`; `en` is typed against `ar`, so a missing string fails typecheck. Use logical CSS properties (`inset-inline-start`, `margin-inline-*`) so RTL works.
+- **Osama's taste:** flat colours, no gradients or glows, one thin scrollbar style, a roomy dark sidebar, custom dropdowns and date picker (never native `<select>` or `<input type=date>`), Phosphor icons, motion that explains a change, no letter avatars. The fonts (Inter Tight, Thmanyah Sans) and the orange are his call.
+- **Time is a fuse** (`src/components/Fuse.tsx`): one tick is one day, the 12-ray spark is today. The same spark is the logo, the progress dial, the avatar without a photo, the loading mark and the burst when a task is finished. Draw time and progress with these, not with new charts or bars.
+- **Colour means time:** red is late, orange is today and the main action, green is done. Everything else is ink, white and warm greys. A category is a small square beside its name. Text on orange is dark.
+- Tokens and components live in `src/styles.css` (plain CSS, no Tailwind). `:hover` rules reach only devices with a real pointer (`postcss.config.js` wraps them). Rows adapt to the width of their own list with container queries.
+- Three layouts: full sidebar from 1181px, icon rail from 768px, and phones below that with a bottom bar and bottom sheets (`useIsPhone`: render one layout, never both).
+- Copy lives in `src/i18n.ts`; `en` is typed against `ar`, so a missing string fails typecheck. Arabic counts go through `arN`. Use logical CSS properties (`inset-inline-start`, `margin-inline-*`) so RTL works, and `dir="auto"` or `<bdi>` around text people typed.
+- Weeks start on Saturday in Arabic and on Monday in English (`weekStart` in `src/lib/format.ts`).
 - Phone first: check every screen at about 390px wide with no sideways scroll.
