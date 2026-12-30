@@ -41,7 +41,7 @@ function RenewChip({ sub }: { sub: Subscription }) {
     <span key={sub.renewsOn} className={`date ${s.kind} tnum`} title={fmtFull(lang, sub.renewsOn)}>
       <Ico className="icon" weight={s.kind === 'late' ? 'fill' : 'regular'} />
       {fmtShort(lang, sub.renewsOn)}
-      {extra && <span className="sub">· {extra}</span>}
+      {extra && <span className="sub">{extra}</span>}
     </span>
   )
 }

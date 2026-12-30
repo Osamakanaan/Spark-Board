@@ -806,7 +806,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 .bside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
 .subs{display:flex;flex-direction:column;gap:8px}
 .subs-sep{font-size:14.5px;color:var(--muted);font-weight:500;padding:10px 4px 0}
-.subrow{position:relative;display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,150px) minmax(0,210px) 130px auto;grid-template-areas:"n p d a b";gap:14px;align-items:center;background:var(--card-2);border-radius:16px;padding:10px;padding-inline-start:16px;min-height:66px;transition:background .2s}
+.subrow{position:relative;display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,150px) minmax(0,210px) 130px 118px;grid-template-areas:"n p d a b";gap:14px;align-items:center;background:var(--card-2);border-radius:16px;padding:10px;padding-inline-start:16px;min-height:66px;transition:background .2s}
 .subrow:hover{background:var(--card-3)}
 .subrow.off>*{opacity:.6}
 .sname{grid-area:n;display:flex;align-items:center;gap:12px;min-width:0}
@@ -825,7 +825,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 .samt b{font-size:17px;font-weight:600;letter-spacing:-.02em}
 .samt small,.samt .eq{color:var(--muted);font-size:13px}
 .samt .eq{display:block}
-.paybtn{position:relative;z-index:1;grid-area:b;background:var(--card);height:44px;border-radius:12px;padding-inline:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:500;font-size:14.5px;white-space:nowrap;transition:background .25s,color .25s,transform .2s var(--ease)}
+.paybtn{position:relative;z-index:1;grid-area:b;width:100%;background:var(--card);height:44px;border-radius:12px;padding-inline:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:500;font-size:14.5px;white-space:nowrap;transition:background .25s,color .25s,transform .2s var(--ease)}
 .paybtn:hover:not(:disabled){background:var(--fg);color:var(--frame)}
 .paybtn:active{transform:scale(.96)}
 .paybtn .icon{width:18px;height:18px}
@@ -880,7 +880,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 @media (max-width:1320px){
   .main{padding-inline:22px}
   .tabrow{margin-inline:-22px;padding-inline:22px}
-  .subrow{grid-template-columns:minmax(120px,1fr) minmax(0,130px) minmax(0,190px) 122px auto}
+  .subrow{grid-template-columns:minmax(120px,1fr) minmax(0,130px) minmax(0,190px) 122px 118px}
 }
 @media (max-width:1240px){
   .board{grid-template-columns:repeat(4,minmax(252px,1fr));overflow-x:auto;padding-bottom:8px;scroll-snap-type:x proximity}
@@ -904,7 +904,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
   .id-n{align-items:flex-start;flex:1}
 }
 @media (max-width:1080px){
-  .subrow{grid-template-columns:minmax(0,1fr) minmax(0,190px) 122px auto;grid-template-areas:"n d a b" "p d a b";row-gap:4px}
+  .subrow{grid-template-columns:minmax(0,1fr) minmax(0,190px) 122px 118px;grid-template-areas:"n d a b" "p d a b";row-gap:4px}
   .spayer{font-size:13.5px}
 }
 
