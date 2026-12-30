@@ -1,71 +1,12 @@
-import { ArrowClockwise } from '@phosphor-icons/react'
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Flag } from '@phosphor-icons/react'
+import { useEffect, useRef, useState } from 'react'
 import { addDays } from '../../shared/dates'
-import type { Attachment, Comment, Move } from '../../shared/types'
+import type { Attachment, Move } from '../../shared/types'
 import { api, errCode } from '../lib/api'
-import { fmtFull, fmtShort } from '../lib/format'
-import { useIsPhone } from '../lib/hooks'
+import { fmtShort } from '../lib/format'
 import { useStore } from '../store'
 import { AttachmentList } from './Attachments'
-import { Fuse, type Mark } from './Fuse'
 import { DatePicker } from './Pickers'
-import { Avatar, bigDue, CountUp, StatusGlyph } from './ui'
-
-/** The deadline itself: how long is left, the day, and the fuse burning towards it. */
-export function DueBox({
-  start,
-  due,
-  done,
-  moves,
-  marks,
-  masc,
-  big,
-  moving,
-  onMove,
-  children,
-}: {
-  start: string
-  due: string
-  done: boolean
-  moves: Move[]
-  marks?: Mark[]
-  masc?: boolean
-  /** The project page: the number of days is the biggest thing on the screen. */
-  big?: boolean
-  moving: boolean
-  onMove: () => void
-  children?: ReactNode
-}) {
-  const { t, lang, today } = useStore()
-  const phone = useIsPhone()
-  const b = bigDue(t, due, done, today, masc)
-  const number = big && (b.kind === 'late' || ((b.kind === 'soon' || b.kind === 'later') && b.days > 1))
-  return (
-    <section className={`duebox ${b.kind} ${big ? 'big a' : ''}`}>
-      <div className="duebox-h">
-        <div>
-          {number ? (
-            <b className="duebox-n tnum">
-              <CountUp to={b.days} />
-              <span>{b.kind === 'late' ? t.lateWord(b.days) : t.leftWord(b.days)}</span>
-            </b>
-          ) : (
-            <b className="tnum">{b.text}</b>
-          )}
-          <span className="tnum">{fmtFull(lang, due)}</span>
-        </div>
-        {!done && (
-          <button type="button" className="btn sm" onClick={onMove} aria-expanded={moving}>
-            <ArrowClockwise className="icon" weight="bold" />
-            {t.move}
-          </button>
-        )}
-      </div>
-      <Fuse start={start} due={due} done={done} marks={marks} moves={moves.map((m) => m.fromDate)} spark={big && !phone ? 34 : 24} />
-      {children}
-    </section>
-  )
-}
 
 /** Ask for a later date and a reason; the API logs the move. */
 export function MoveDeadlineForm<T>({ url, due, onDone, onCancel }: { url: string; due: string; onDone: (r: T) => void; onCancel: () => void }) {
@@ -77,11 +18,11 @@ export function MoveDeadlineForm<T>({ url, due, onDone, onCancel }: { url: strin
   const [busy, setBusy] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
-    const h = setTimeout(() => ref.current?.focus(), 60)
-    return () => clearTimeout(h)
+    setTimeout(() => ref.current?.focus(), 60)
   }, [])
 
-  const submit = async () => {
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
     const bad = { d: !date || date <= due, r: !reason.trim() }
     setErrs(bad)
     if (bad.d || bad.r) return
@@ -100,12 +41,12 @@ export function MoveDeadlineForm<T>({ url, due, onDone, onCancel }: { url: strin
     }
   }
 
-  // Not a <form>: it sits inside the task sheet, which already is one.
   return (
-    <div className="moveform" role="group" aria-label={t.ppT}>
-      <div>
-        <b>{t.ppT}</b>
-        <small>{t.ppN}</small>
+    <form className="pp" onSubmit={submit} noValidate>
+      <b>{t.ppT}</b>
+      <div className="note">
+        <Flag className="icon" weight="fill" />
+        <span>{t.ppN}</span>
       </div>
       <div className={`field ${errs.d ? 'bad' : ''}`}>
         <span className="label">{t.newDate}</span>
@@ -114,133 +55,77 @@ export function MoveDeadlineForm<T>({ url, due, onDone, onCancel }: { url: strin
       </div>
       <div className={`field ${errs.r ? 'bad' : ''}`}>
         <label htmlFor="pp-reason">{t.reason}</label>
-        <textarea id="pp-reason" dir="auto" ref={ref} rows={2} placeholder={t.reasonPh} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+        <textarea id="pp-reason" ref={ref} placeholder={t.reasonPh} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
         {errs.r && <span className="err">{t.errReason}</span>}
       </div>
-      <div className="acts">
-        <button className="btn dark sm" type="button" disabled={busy} onClick={submit}>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="pillbtn sm red" type="submit" disabled={busy}>
           {t.move}
         </button>
-        <button className="btn quiet sm" type="button" onClick={onCancel}>
+        <button className="pillbtn sm line" type="button" onClick={onCancel}>
           {t.cancel}
         </button>
       </div>
-    </div>
+    </form>
   )
 }
 
-type Entry = { at: number; key: string; node: ReactNode }
-
-/** Everything that happened, oldest first: created, every deadline move with its reason, comments, finished. */
-export function Log({
+/** Timeline: created, every move with its reason, done. */
+export function History({
   createdAt,
   createdBy,
   moves,
-  comments = [],
   doneAt,
+  doneBy,
   doneNote,
-  doneFiles = [],
-  onDeleteFile,
-  busyFile,
-  masc,
+  doneAttachments,
+  onDeleteAttachment,
+  busyAttId,
 }: {
   createdAt: number
   createdBy: string
   moves: Move[]
-  comments?: Comment[]
   doneAt: number | null
+  doneBy: string
   doneNote?: string | null
-  doneFiles?: Attachment[]
-  onDeleteFile?: (id: string) => void
-  busyFile?: string | null
-  masc?: boolean
+  doneAttachments?: Attachment[]
+  onDeleteAttachment?: (id: string) => void
+  busyAttId?: string | null
 }) {
   const { t, lang, person } = useStore()
-  const line = (who: string, text: string, at: number) => (
-    <p className="tnum">
-      <b>
-        <bdi>{person(who)?.name}</bdi>
-      </b>{' '}
-      {text} <small>{fmtShort(lang, at)}</small>
-    </p>
-  )
-  const rows: Entry[] = [
-    {
-      at: createdAt,
-      key: 'c',
-      node: (
-        <li>
-          <Avatar id={createdBy} />
-          {line(createdBy, masc ? t.hCreatedM : t.hCreated, createdAt)}
-        </li>
-      ),
-    },
-    ...moves.map((m) => ({
-      at: m.createdAt,
-      key: m.id,
-      node: (
-        <li className="mv">
-          <span className="log-i">
-            <ArrowClockwise className="icon" weight="bold" />
-          </span>
-          <div>
-            {line(m.userId, t.hMoved(fmtShort(lang, m.fromDate), fmtShort(lang, m.toDate)), m.createdAt)}
-            <q dir="auto">{m.reason}</q>
-          </div>
-        </li>
-      ),
-    })),
-    ...comments.map((c) => ({
-      at: c.createdAt,
-      key: c.id,
-      node: (
-        <li className="cm">
-          <Avatar id={c.userId} />
-          <div>
-            <p className="tnum">
-              <b>
-                <bdi>{person(c.userId)?.name}</bdi>
-              </b>{' '}
-              <small>{fmtShort(lang, c.createdAt)}</small>
-            </p>
-            <div className="bubble" dir="auto">
-              {c.body}
-            </div>
-          </div>
-        </li>
-      ),
-    })),
+  const hasDoneExtra = Boolean(doneNote || (doneAttachments && doneAttachments.length > 0))
+  const rows: { k: string; at: number | null; text: string; who: string; why: string; isDone?: boolean }[] = [
+    { k: 'c', at: createdAt, text: t.hCreated, who: createdBy, why: '' },
+    ...[...moves].sort((a, b) => a.createdAt - b.createdAt).map((m) => ({ k: 'm', at: m.createdAt, text: t.hMoved(fmtShort(lang, m.fromDate), fmtShort(lang, m.toDate)), who: m.userId, why: m.reason })),
+    ...(doneAt
+      ? [{ k: 'd', at: doneAt, text: t.hDone, who: doneBy, why: '', isDone: true }]
+      : hasDoneExtra
+        ? [{ k: 'd', at: null, text: t.doneNote, who: '', why: '', isDone: true }]
+        : []),
   ]
-  if (doneAt || doneNote || doneFiles.length)
-    rows.push({
-      at: doneAt ?? Date.now(),
-      key: 'd',
-      node: (
-        <li className="dn">
-          <span className="log-i">
-            <StatusGlyph status="done" />
-          </span>
-          <div>
-            <p className="tnum">
-              <b>{doneAt ? (masc ? t.hDoneM : t.hDone) : t.doneNote}</b> {doneAt && <small>{fmtShort(lang, doneAt)}</small>}
-            </p>
-            {doneNote && (
-              <div className="bubble" dir="auto">
-                {doneNote}
-              </div>
-            )}
-            <AttachmentList attachments={doneFiles} onDelete={onDeleteFile} busyId={busyFile} />
-          </div>
-        </li>
-      ),
-    })
   return (
-    <ol className="log">
-      {rows
-        .sort((a, b) => a.at - b.at)
-        .map((r) => (
-          <Fragment key={r.key}>{r.node}</Fragment>
-        ))}
-    </ol>
+    <div className="hist">
+      {rows.map((h, i) => (
+        <div key={i} className={`h ${h.k === 'm' ? 'mv' : ''}`}>
+          {h.text}
+          {h.at !== null && (
+            <small className="tnum">
+              {person(h.who)?.name ?? ''} · {fmtShort(lang, h.at)}
+            </small>
+          )}
+          {h.why && <span className="why">{h.why}</span>}
+          {h.isDone && doneNote && (
+            <span className="why" style={{ whiteSpace: 'pre-wrap' }}>
+              {doneNote}
+            </span>
+          )}
+          {h.isDone && doneAttachments && doneAttachments.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <AttachmentList attachments={doneAttachments} onDelete={onDeleteAttachment} busyId={busyAttId} />
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
   )
 }

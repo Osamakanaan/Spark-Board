@@ -5,12 +5,19 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { initPwa } from './lib/pwa'
-import { applyTheme, watchSystemTheme } from './lib/theme'
 import './styles.css'
 
 initPwa()
-applyTheme()
-watchSystemTheme()
+
+try {
+  const theme = localStorage.getItem('sb-theme')
+  if (theme) document.documentElement.dataset.theme = theme
+  const lang = localStorage.getItem('sb-lang')
+  if (lang === 'en') {
+    document.documentElement.lang = 'en'
+    document.documentElement.dir = 'ltr'
+  }
+} catch {}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,27 +1,22 @@
-import { PencilSimple, X } from '@phosphor-icons/react'
-import { useMemo, useState, type CSSProperties } from 'react'
+import { Plus } from '@phosphor-icons/react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { PageHead } from '../components/Shell'
-import { applyFilters, isFiltered, MODES, ModeSeg, NO_FILTERS, Toolbar, useMode, type Filters, type Mode } from '../components/TaskHead'
-import { Board, CalendarView, ListView, TaskEmpty } from '../components/TaskViews'
-import { Skeleton, TONE } from '../components/ui'
-import { useIsPhone } from '../lib/hooks'
+import { MenuButton } from '../components/Shell'
+import { applyFilters, Seg, Toolbar, useIsPhone, type Filters, type Mode } from '../components/TaskHead'
+import { Board, CalendarView, ListView, PhoneList } from '../components/TaskViews'
 import { useStore } from '../store'
 
 export default function Tasks() {
   const s = useStore()
   const { t } = s
-  const phone = useIsPhone()
   const [params, setParams] = useSearchParams()
-  const [saved, setSaved] = useMode()
-  const asked = params.get('view') as Mode | null
-  const mode = asked && MODES.includes(asked) ? asked : saved
+  const phone = useIsPhone()
+  const mode = (['board', 'list', 'cal'].includes(params.get('view') ?? '') ? params.get('view') : 'board') as Mode
   const cat = params.get('cat') ?? 'all'
-  const [f, setF] = useState<Omit<Filters, 'cat'>>(NO_FILTERS)
-  const filters: Filters = { ...f, cat }
+  const [f, setF] = useState<Omit<Filters, 'cat'>>({ q: '', sort: 'due', project: 'all', mine: false })
+  const filters = { ...f, cat }
   const shown = useMemo(() => applyFilters(s.tasks, filters, s.me.id), [s.tasks, f, cat, s.me.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const category = cat === 'all' ? undefined : s.category(cat)
-  const newDefaults = category ? { categoryId: category.id } : {}
+  const title = cat === 'all' ? (mode === 'cal' ? t.calendar : t.board) : (s.category(cat)?.name ?? t.board)
 
   const setParam = (k: string, v: string | null) => {
     const next = new URLSearchParams(params)
@@ -29,73 +24,47 @@ export default function Tasks() {
     else next.delete(k)
     setParams(next, { replace: true })
   }
-  const set = (p: Partial<Filters>) => {
-    const { cat: c, ...rest } = p
-    if (c !== undefined) setParam('cat', c === 'all' ? null : c)
-    if (Object.keys(rest).length) setF((x) => ({ ...x, ...rest }))
-  }
-  const clear = () => {
-    setF({ ...NO_FILTERS, sort: f.sort })
-    setParam('cat', null)
-  }
-  const empty = <TaskEmpty filtered={isFiltered(filters) && s.tasks.length > 0} onClear={clear} newDefaults={newDefaults} />
-  const openCount = shown.filter((x) => x.status !== 'done').length
+
+  const deepTask = params.get('task')
+  useEffect(() => {
+    if (!deepTask) return
+    s.openTask(deepTask)
+    const next = new URLSearchParams(params)
+    next.delete('task')
+    setParams(next, { replace: true })
+  }, [deepTask]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="enter" key={cat}>
-      <PageHead
-        title={
-          category ? (
-            <>
-              <i className="h-dot" style={{ background: TONE[category.tone][2] }} />
-              {category.name}
-            </>
-          ) : (
-            t.board
-          )
-        }
-        count={s.loaded ? openCount : undefined}
-        beside={
-          category && (
-            <>
-              {s.me.role === 'admin' && (
-                <button type="button" className="ico" onClick={() => s.setCatEdit(category)} aria-label={t.editCat} title={t.editCat}>
-                  <PencilSimple className="icon" />
-                </button>
-              )}
-              {!phone && (
-                <button type="button" className="ico" onClick={() => setParam('cat', null)} aria-label={t.clearFilters} title={t.clearFilters}>
-                  <X className="icon" weight="bold" />
-                </button>
-              )}
-            </>
-          )
-        }
-      >
-        <ModeSeg
-          mode={mode}
-          onMode={(m) => {
-            setSaved(m)
-            if (asked) setParam('view', null)
-          }}
-        />
-      </PageHead>
-      <Toolbar f={filters} set={set} tasks={s.tasks} />
-      <div className="view" key={mode} style={{ '--i': 2 } as CSSProperties}>
-        {!s.loaded ? (
-          <Skeleton rows={7} />
-        ) : mode === 'board' ? (
-          shown.length ? (
-            <Board tasks={shown} sort={f.sort} newDefaults={newDefaults} />
-          ) : (
-            empty
-          )
-        ) : mode === 'list' ? (
-          <ListView tasks={shown} sort={f.sort} empty={empty} />
-        ) : (
-          <CalendarView tasks={shown} projects={cat === 'all' && !f.mine && !f.q.trim() ? s.projects.filter((p) => f.project === 'all' || p.id === f.project) : []} newDefaults={newDefaults} />
-        )}
+    <div className="enter" style={{ display: 'contents' }} key={`${cat}`}>
+      <div className="head a" style={{ '--i': 0 } as React.CSSProperties}>
+        <MenuButton />
+        <h1>{title}</h1>
+        <Seg mode={mode} onMode={(m) => setParam('view', m === 'board' ? null : m)} />
+        <div className="grow" />
+        <button className="pillbtn accent" onClick={() => s.openNewTask(cat !== 'all' ? { categoryId: cat } : {})}>
+          <Plus className="icon" weight="bold" />
+          {t.newTask}
+        </button>
       </div>
+      <Toolbar
+        f={filters}
+        set={(p) => {
+          if (p.cat !== undefined) setParam('cat', p.cat === 'all' ? null : p.cat)
+          const { cat: _c, ...rest } = p
+          if (Object.keys(rest).length) setF((x) => ({ ...x, ...rest }))
+        }}
+      />
+      {!s.loaded ? null : mode === 'board' ? (
+        <Board tasks={shown} sort={f.sort} />
+      ) : mode === 'list' ? (
+        phone ? (
+          <PhoneList tasks={shown} sort={f.sort} />
+        ) : (
+          <ListView tasks={shown} sort={f.sort} />
+        )
+      ) : (
+        <CalendarView tasks={shown} />
+      )}
     </div>
   )
 }

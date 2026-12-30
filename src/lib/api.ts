@@ -8,7 +8,7 @@ export class ApiError extends Error {
   }
 }
 
-/** Called when a request finds the session ended, so the app can return to sign-in. */
+/** Called when any request answers 401, so the app can return to sign-in. */
 let onUnauthorized = () => {}
 export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn
@@ -29,10 +29,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   }
   const json = await res.json().catch(() => null)
   if (!res.ok) {
-    const code = (json?.error as ErrorCode) ?? 'server_error'
-    // A wrong current password is a 401 too, but the session behind it is fine.
-    if (code === 'unauthorized') onUnauthorized()
-    throw new ApiError(code, res.status)
+    if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized()
+    throw new ApiError((json?.error as ErrorCode) ?? 'server_error', res.status)
   }
   return json as T
 }
