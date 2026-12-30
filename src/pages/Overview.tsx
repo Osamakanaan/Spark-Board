@@ -2,7 +2,7 @@ import { ArrowUpRight, CalendarBlank, CalendarCheck, Clock, Lightning, Plus, Sea
 import { useState, type CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { addDays, daysBetween, dueState, fromDay, toDay } from '../../shared/dates'
-import type { Project } from '../../shared/types'
+import type { Project, Tone } from '../../shared/types'
 import { HeadTools } from '../components/Shell'
 import { Rows, sorter } from '../components/TaskViews'
 import { Avatars, CountUp, Segs, Skeleton, TONE } from '../components/ui'
@@ -102,10 +102,11 @@ export default function Overview() {
     .filter((x) => x.n)
     .sort((a, b) => b.n - a.n)
 
-  const tile = (i: number, k: keyof typeof SHOW, Ico: Icon, bg: string, fg: string, label: string, loud = false) => {
+  const tile = (i: number, k: keyof typeof SHOW, Ico: Icon, tone: Tone, label: string, loud = false) => {
     const n = count(k)
+    const [bg, fg, tint] = TONE[tone]
     return (
-      <Link className={`tile a ${loud && n ? 'late' : ''}`} style={at(i)} to={`/tasks?show=${k}`}>
+      <Link className={`tile a ${loud && n ? 'late' : ''}`} style={{ ...at(i), '--tint': tint } as CSSProperties} to={`/tasks?show=${k}`}>
         <span className="th">
           <span className="ic" style={{ background: bg, color: fg }}>
             <Ico className="icon" weight="fill" />
@@ -156,10 +157,10 @@ export default function Overview() {
       <div className="ov">
         {focus && <Focus p={focus} i={1} />}
         <div className={`tiles ${focus ? '' : 'wide'}`}>
-          {tile(2, 'today', CalendarCheck, 'var(--t-blue)', 'var(--t-blue-i)', t.kToday)}
-          {tile(3, 'doing', Lightning, 'var(--t-violet)', 'var(--t-violet-i)', t.kDoing)}
-          {tile(4, 'late', Clock, 'var(--t-orange)', 'var(--t-orange-i)', t.kLate, true)}
-          {tile(5, 'done', SealCheck, 'var(--t-green)', 'var(--t-green-i)', t.kDone)}
+          {tile(2, 'today', CalendarCheck, 'blue', t.kToday)}
+          {tile(3, 'doing', Lightning, 'violet', t.kDoing)}
+          {tile(4, 'late', Clock, 'orange', t.kLate, true)}
+          {tile(5, 'done', SealCheck, 'green', t.kDone)}
         </div>
 
         <section className="panel c-week a" style={at(6)}>
@@ -171,10 +172,10 @@ export default function Overview() {
             </Link>
           </div>
           <div className="days">
-            {days.map((d) => {
+            {days.map((d, k) => {
               const on = week.filter((x) => x.due === d)
               return (
-                <button key={d} type="button" className="dpill" aria-pressed={d === day} aria-label={`${fmtLong(lang, d)}: ${on.length}`} onClick={() => setPicked(d)}>
+                <button key={d} type="button" className="dpill" style={at(k)} aria-pressed={d === day} aria-label={`${fmtLong(lang, d)}: ${on.length}`} onClick={() => setPicked(d)}>
                   <b className="tnum">{fromDay(d).getDate()}</b>
                   <small>{phone ? t.wdS[fromDay(d).getDay()] : fmtWeekday(lang, d)}</small>
                   <span>

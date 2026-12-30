@@ -18,7 +18,7 @@ export const shownTheme = (): 'light' | 'dark' => (document.documentElement.data
 export function applyTheme(theme: Theme = getTheme()) {
   const now = theme === 'auto' ? system() : theme
   document.documentElement.dataset.theme = now
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', now === 'dark' ? '#131316' : '#f5f5f6')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', now === 'dark' ? '#1c1716' : '#f6efeb')
 }
 
 export function setTheme(theme: Theme) {

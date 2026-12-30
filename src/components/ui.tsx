@@ -47,7 +47,7 @@ export function Spark() {
     <svg viewBox="0 0 32 32" className="spark" aria-hidden="true">
       <g fill="currentColor">
         {Array.from({ length: 12 }, (_, i) => (
-          <rect key={i} x="14.6" y="1.5" width="2.8" height="9" rx="1.4" transform={`rotate(${i * 30} 16 16)`} />
+          <rect key={i} x="14.6" y="1.5" width="2.8" height="9" rx="1.4" transform={`rotate(${i * 30} 16 16)`} style={{ '--k': i } as CSSProperties} />
         ))}
       </g>
     </svg>
@@ -201,7 +201,7 @@ export function CountUp({ to, fmt }: { to: number; fmt?: (n: number) => string }
     const t0 = performance.now()
     let raf = 0
     const f = (now: number) => {
-      const p = Math.min(1, (now - t0) / 900)
+      const p = Math.min(1, (now - t0) / 600)
       setN(Math.round(to * (1 - Math.pow(1 - p, 3))))
       if (p < 1) raf = requestAnimationFrame(f)
     }

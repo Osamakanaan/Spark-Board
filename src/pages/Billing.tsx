@@ -213,10 +213,10 @@ export default function BillingPage() {
     }
   }
 
-  const tile = (i: number, Ico: Icon, bg: string, fg: string, label: string, cents: number, unit: string) => (
-    <div className="tile a" style={at(i)}>
+  const tile = (i: number, Ico: Icon, hue: 'accent' | 'soon' | 'ok', label: string, cents: number, unit: string) => (
+    <div className="tile a" style={{ ...at(i), '--tint': `var(--${hue})` } as CSSProperties}>
       <span className="th">
-        <span className="ic" style={{ background: bg, color: fg }}>
+        <span className="ic" style={{ background: `var(--${hue}-soft)`, color: `var(--${hue}-ink)` }}>
           <Ico className="icon" weight="fill" />
         </span>
         {label}
@@ -277,9 +277,9 @@ export default function BillingPage() {
             {t.bSub(live.length, soon.length)}
           </p>
           <div className="btiles">
-            {tile(2, Wallet, 'var(--accent-soft)', 'var(--accent-ink)', t.perMonth, perMonth, t.perMo)}
-            {tile(3, CalendarBlank, 'var(--soon-soft)', 'var(--soon-ink)', t.dueWeek, total(soon), t.subsN(soon.length))}
-            {tile(4, Receipt, 'var(--ok-soft)', 'var(--ok-ink)', t.paidMonth, total(paid), fmtMonth(lang, fromDay(today)))}
+            {tile(2, Wallet, 'accent', t.perMonth, perMonth, t.perMo)}
+            {tile(3, CalendarBlank, 'soon', t.dueWeek, total(soon), t.subsN(soon.length))}
+            {tile(4, Receipt, 'ok', t.paidMonth, total(paid), fmtMonth(lang, fromDay(today)))}
           </div>
 
           <section className="panel a" style={at(5)}>
