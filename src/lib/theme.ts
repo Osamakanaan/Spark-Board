@@ -25,17 +25,12 @@ const write = (key: string, v: string | null) => {
 }
 
 const media = matchMedia('(prefers-color-scheme: dark)')
-const theme = (): Theme => {
-  const v = read(THEME)
-  return v === 'light' || v === 'dark' ? v : 'auto'
-}
-const look = (): Look => LOOKS.find((x) => x === read(LOOK)) ?? LOOKS[0]
+// Kept here as well: a browser that saves nothing still shows what was picked, until the page is closed.
+let theme: Theme = (['light', 'dark'] as const).find((x) => x === read(THEME)) ?? 'auto'
+let look: Look = LOOKS.find((x) => x === read(LOOK)) ?? LOOKS[0]
 
 type Shown = { theme: Theme; look: Look; dark: boolean }
-const now = (): Shown => {
-  const t = theme()
-  return { theme: t, look: look(), dark: t === 'auto' ? media.matches : t === 'dark' }
-}
+const now = (): Shown => ({ theme, look, dark: theme === 'auto' ? media.matches : theme === 'dark' })
 let shown = now()
 const listeners = new Set<() => void>()
 
@@ -88,11 +83,13 @@ function change(from?: Element) {
 }
 
 export function setTheme(v: Theme, from?: Element) {
+  theme = v
   write(THEME, v === 'auto' ? null : v)
   change(from)
 }
 
 export function setLook(v: Look, from?: Element) {
+  look = v
   write(LOOK, v === LOOKS[0] ? null : v)
   change(from)
 }

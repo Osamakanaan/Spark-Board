@@ -10,7 +10,7 @@ The SparkLight team's project board. Every project and every task has a deadline
 - **Billing**: subscriptions, who pays, and a log of payments.
 - **Team**: email and password sign-in; an admin adds people and can turn an account off.
 - **Account**: photo, language, theme, notifications and password.
-- Arabic (right to left) and English, light and dark, phone first.
+- Arabic (right to left) and English, eight themes in light and dark (Classic is the first look), phone first.
 
 Stack: React + Vite, a Cloudflare Worker with Hono, D1 with Drizzle. One Worker serves the app and `/api`.
 
@@ -32,6 +32,7 @@ Demo sign-in: `osama@sparklight.test` / `spark-dev-2026` (also `lina@`, `omar@`,
 
 ```sh
 npm run check         # typecheck + tests (the API tests run against the real migrations)
+npm run themes        # after changing src/themes.css: writes the colours for the Android app
 ```
 
 ## Deploy

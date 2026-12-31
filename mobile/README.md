@@ -1,6 +1,6 @@
 # Spark Board for Android
 
-The board as a native app, in Flutter. It uses the same API and the same accounts as the web app, in the same look: `src/styles.css` is the reference for colours, sizes and motion.
+The board as a native app, in Flutter. It uses the same API and the same accounts as the web app, in the same look and themes: `src/styles.css` is the reference for sizes and motion, `src/themes.css` for colours (`npm run themes` writes them to `lib/ui/themes.dart`).
 
 - `lib/core/`: the API, the store (one `Store` for the whole app), models, dates, and every text in Arabic and English (`strings.dart`).
 - `lib/ui/`: the shared parts: theme and grain, sheets, pickers, files, motion, the bar at the bottom.
@@ -25,7 +25,7 @@ flutter test                                  # drives the whole app against a m
 `tool/shots_test.dart` draws every screen to a picture, without a phone:
 
 ```sh
-OUT=/tmp/shots LANGS=ar,en THEMES=light,dark flutter test tool/shots_test.dart
+OUT=/tmp/shots LANGS=ar,en THEMES=light,dark LOOKS=spark,classic flutter test tool/shots_test.dart
 ```
 
 `SIZE=360x640` changes the phone and `ONLY=home,task` picks screens.
@@ -37,7 +37,7 @@ OUT=/tmp/shots LANGS=ar,en THEMES=light,dark flutter test tool/shots_test.dart
 3. Build:
 
 ```sh
-flutter build apk --release --target-platform android-arm64,android-arm --dart-define=VERSION=1.1.0
+flutter build apk --release --target-platform android-arm64,android-arm --dart-define=VERSION=1.2.0
 ```
 
 It lands in `build/app/outputs/flutter-apk/app-release.apk`.

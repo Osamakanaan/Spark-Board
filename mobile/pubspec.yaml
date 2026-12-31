@@ -1,7 +1,7 @@
 name: spark_board
 description: Spark Board for Android, the SparkLight team's project and task board.
 publish_to: none
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.13.7

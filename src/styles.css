@@ -836,6 +836,8 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
 /* ---------- billing ---------- */
 .bsub{color:var(--muted);font-size:16px;margin-top:-12px}
 .btiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.btiles .tv{flex-wrap:wrap;row-gap:4px}
+.btiles .tv span{white-space:nowrap}
 .bside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
 .subs{display:flex;flex-direction:column;gap:8px}
 .subs-sep{font-size:14.5px;color:var(--muted);font-weight:500;padding:10px 4px 0}
@@ -945,6 +947,7 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
   .subrow{grid-template-columns:minmax(120px,1fr) minmax(0,130px) minmax(0,190px) 122px 118px}
 }
 @media (max-width:1240px){
+  .btiles .tile .tv span{flex-basis:100%}
   .board{grid-template-columns:repeat(4,minmax(252px,1fr));overflow-x:auto;padding-bottom:8px;scroll-snap-type:x proximity}
   .col{scroll-snap-align:start}
 }
@@ -1081,9 +1084,8 @@ a.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
   .setting .seg.track{min-width:0}
   .btiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .btiles .tile:first-child{grid-column:span 2}
-  .btiles .tile .tv{flex-wrap:wrap;row-gap:4px}
   .btiles .tile:not(:first-child) .tv b{font-size:28px}
-  .btiles .tile:not(:first-child) .tv span{flex-basis:100%}
+  .btiles .tile:first-child .tv span{flex-basis:auto}
   .bsub{font-size:15px;margin-top:-8px}
   .subrow{grid-template-columns:minmax(0,1fr) auto auto 46px;grid-template-areas:"n n a a" "p d d b";gap:10px;padding:14px 12px 12px 14px;align-items:center}
   [dir="rtl"] .subrow{padding:14px 14px 12px 12px}
