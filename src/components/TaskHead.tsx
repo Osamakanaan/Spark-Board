@@ -1,134 +1,198 @@
-import { CalendarBlank, FolderSimple, FunnelSimple, Kanban, ListChecks, MagnifyingGlass, SortAscending, User } from '@phosphor-icons/react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CalendarBlank, FolderSimple, FunnelSimple, Kanban, ListChecks, MagnifyingGlass, SlidersHorizontal, SortAscending, User, X } from '@phosphor-icons/react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Task } from '../../shared/types'
+import { useIsPhone, useSaved } from '../lib/hooks'
+import { matches } from '../lib/text'
 import { useStore } from '../store'
 import { Dropdown } from './Pickers'
+import { Seg } from './Seg'
+import { Keep, Sheet } from './Sheet'
 import type { Sort } from './TaskViews'
-import { TONE } from './ui'
+import { everyone, Kbd, TONE } from './ui'
 
-export type Mode = 'board' | 'list' | 'cal'
+export type Mode = 'list' | 'board' | 'cal'
 
-/** Segmented control whose dark thumb slides to the chosen button. */
-export function Seg({ mode, onMode }: { mode: Mode; onMode: (m: Mode) => void }) {
-  const { t, lang } = useStore()
-  const ref = useRef<HTMLDivElement>(null)
-  const prev = useRef<{ left: number; width: number } | null>(null)
-  useLayoutEffect(() => {
-    const seg = ref.current
-    if (!seg) return
-    const th = seg.querySelector<HTMLElement>('.thumb')!
-    const place = (animate: boolean) => {
-      const b = seg.querySelector<HTMLElement>('[aria-pressed="true"]')
-      if (!b) return
-      const r = { left: b.offsetLeft, width: b.offsetWidth }
-      if (!animate || !prev.current) th.style.transition = 'none'
-      th.style.left = `${r.left}px`
-      th.style.width = `${r.width}px`
-      void th.offsetWidth
-      th.style.transition = ''
-      prev.current = r
-    }
-    place(true)
-    const onResize = () => place(false)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [mode, lang])
-  const b = (m: Mode, Icon: typeof Kanban, label: string) => (
-    <button aria-pressed={mode === m} onClick={() => onMode(m)}>
-      <Icon className="icon" />
-      {label}
-    </button>
-  )
+/** List or board, as someone left it; a phone starts on the list, a desktop on the board. */
+export const useMode = () => useSaved<Mode>('sb-view', matchMedia('(max-width: 767px)').matches ? 'list' : 'board', ['list', 'board'])
+
+export function ModeSeg({ mode, onMode }: { mode: Mode; onMode: (m: Mode) => void }) {
+  const { t } = useStore()
   return (
-    <div className="seg" ref={ref}>
-      <span className="thumb" />
-      {b('list', ListChecks, t.list)}
-      {b('board', Kanban, t.boardV)}
-      {b('cal', CalendarBlank, t.calV)}
-    </div>
+    <Seg
+      className="modes"
+      label={t.options}
+      value={mode}
+      onChange={onMode}
+      options={[
+        { v: 'list', label: t.list, icon: <ListChecks className="icon" /> },
+        { v: 'board', label: t.boardV, icon: <Kanban className="icon" /> },
+        { v: 'cal', label: t.calV, icon: <CalendarBlank className="icon" /> },
+      ]}
+    />
   )
 }
 
-export type Filters = { q: string; sort: Sort; cat: string; project: string; mine: boolean }
+export type Filters = { q: string; sort: Sort; cat: string; project: string; /** A person's id, or 'all'. */ who: string }
+export const NO_FILTERS: Filters = { q: '', sort: 'due', cat: 'all', project: 'all', who: 'all' }
+export const isFiltered = (f: Filters) => !!f.q.trim() || f.cat !== 'all' || f.project !== 'all' || f.who !== 'all'
 
-export function applyFilters(tasks: Task[], f: Filters, me: string) {
-  const q = f.q.trim().toLowerCase()
+export function applyFilters(tasks: Task[], f: Filters) {
+  const q = f.q.trim()
   return tasks.filter(
     (x) =>
       (f.cat === 'all' || x.categoryId === f.cat) &&
       (f.project === 'all' || (f.project === '-' ? !x.projectId : x.projectId === f.project)) &&
-      (!f.mine || x.assigneeIds.includes(me)) &&
-      (!q || x.title.toLowerCase().includes(q) || x.description.toLowerCase().includes(q)),
+      (f.who === 'all' || everyone(x).includes(f.who)) &&
+      (!q || matches(q, x.title, x.description)),
   )
 }
 
-export function Toolbar({ f, set, showProject = true, showCat = true }: { f: Filters; set: (p: Partial<Filters>) => void; showProject?: boolean; showCat?: boolean }) {
+/** Filters beside each other on a desktop; behind one button on a phone, where the search on top finds tasks. */
+export function Toolbar({ f, set, showProject = true, sortable = true }: { f: Filters; set: (p: Partial<Filters>) => void; showProject?: boolean; sortable?: boolean }) {
   const s = useStore()
   const { t } = s
+  const phone = useIsPhone()
   const [q, setQ] = useState(f.q)
+  const [sheet, setSheet] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    const h = setTimeout(() => set({ q }), 120)
+    const h = setTimeout(() => q !== f.q && set({ q }), 120)
     return () => clearTimeout(h)
   }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <div className="toolbar a" style={{ '--i': 1 } as React.CSSProperties}>
-      <label className="search">
-        <MagnifyingGlass className="icon" />
-        <input type="search" placeholder={t.search} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t.search} />
-      </label>
-      <span className="sep" />
-      <Dropdown
-        className="ghost"
-        icon={<SortAscending className="icon" />}
-        value={f.sort}
-        options={[
-          { v: 'due', label: t.sDue },
-          { v: 'prio', label: t.sPrio },
-          { v: 'new', label: t.sNew },
-        ]}
-        onChange={(v) => set({ sort: v as Sort })}
-        label={t.sortBy}
+  useEffect(() => setQ(f.q), [f.q])
+
+  const search = (
+    <label className="search">
+      <MagnifyingGlass className="icon" />
+      <input
+        ref={input}
+        data-filter
+        type="text"
+        placeholder={t.filterPh}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && (setQ(''), e.currentTarget.blur())}
+        aria-label={t.filterPh}
+        autoComplete="off"
       />
-      {showCat && (
-        <Dropdown
-          className="ghost"
-          icon={<FunnelSimple className="icon" />}
-          value={f.cat}
-          options={[{ v: 'all', label: t.filters }, ...s.categories.filter((c) => c.active).map((c) => ({ v: c.id, label: c.name, sw: TONE[c.tone][2] }))]}
-          onChange={(v) => set({ cat: v })}
-          label={t.category}
-        />
+      {q ? (
+        <button type="button" className="ibtn sm" aria-label={t.clearFilters} onClick={() => (setQ(''), input.current?.focus())}>
+          <X className="icon" weight="bold" />
+        </button>
+      ) : (
+        <Kbd>/</Kbd>
       )}
-      {showProject && (
-        <Dropdown
-          className="ghost"
-          icon={<FolderSimple className="icon" />}
-          value={f.project}
-          options={[
-            { v: 'all', label: t.allProjects },
-            { v: '-', label: t.noProject },
-            ...s.projects.filter((p) => p.status !== 'done').map((p) => ({ v: p.id, label: p.name })),
-          ]}
-          onChange={(v) => set({ project: v })}
-          label={t.project}
-        />
-      )}
-      <button className="tbtn" aria-pressed={f.mine} onClick={() => set({ mine: !f.mine })}>
-        <User className="icon" weight={f.mine ? 'fill' : 'regular'} />
-        {t.me}
-      </button>
+    </label>
+  )
+
+  // A filter that is on keeps a filled background, so it is never a surprise.
+  const cls = (on: boolean) => (phone ? 'full' : `ghost ${on ? 'set' : ''}`)
+  const sort = sortable && (
+    <Dropdown
+      className={cls(false)}
+      icon={<SortAscending className="icon" />}
+      value={f.sort}
+      options={[
+        { v: 'due', label: t.sDue },
+        { v: 'prio', label: t.sPrio },
+        { v: 'new', label: t.sNew },
+      ]}
+      onChange={(v) => set({ sort: v as Sort })}
+      label={t.sortBy}
+    />
+  )
+  const cat = (
+    <Dropdown
+      className={cls(f.cat !== 'all')}
+      icon={<FunnelSimple className="icon" />}
+      value={f.cat}
+      options={[{ v: 'all', label: t.allCats }, ...s.categories.filter((c) => c.active || c.id === f.cat).map((c) => ({ v: c.id, label: c.name, sw: TONE[c.tone][2] }))]}
+      onChange={(v) => set({ cat: v })}
+      label={t.category}
+    />
+  )
+  const project = showProject && (
+    <Dropdown
+      className={cls(f.project !== 'all')}
+      icon={<FolderSimple className="icon" />}
+      value={f.project}
+      options={[{ v: 'all', label: t.allProjects }, { v: '-', label: t.noProject }, ...s.projects.filter((p) => p.status !== 'done' || p.id === f.project).map((p) => ({ v: p.id, label: p.name }))]}
+      onChange={(v) => set({ project: v })}
+      label={t.project}
+    />
+  )
+  const who = (
+    <Dropdown
+      className={cls(f.who !== 'all')}
+      icon={<User className="icon" />}
+      value={f.who}
+      options={[
+        { v: 'all', label: t.everyone },
+        { v: s.me.id, label: t.mine, who: s.me.id },
+        ...s.people.filter((p) => (p.active || p.id === f.who) && p.id !== s.me.id).map((p) => ({ v: p.id, label: p.name, who: p.id })),
+      ]}
+      onChange={(v) => set({ who: v })}
+      label={t.assignee}
+    />
+  )
+
+  if (phone) {
+    const n = [f.cat, showProject ? f.project : 'all', f.who].filter((x) => x !== 'all').length
+    return (
+      <>
+        <button type="button" className={`tbtn ${n ? 'set' : ''}`} onClick={() => setSheet(true)} aria-label={t.options}>
+          <SlidersHorizontal className="icon" />
+          {n > 0 && <span className="badge tnum">{n}</span>}
+        </button>
+        <Keep value={sheet}>
+          {() => (
+            <Sheet
+              title={t.options}
+              label={t.options}
+              onClose={() => setSheet(false)}
+              footer={
+                n > 0 && (
+                  <button type="button" className="pillbtn soft" onClick={() => set({ cat: 'all', project: 'all', who: 'all' })}>
+                    {t.clearFilters}
+                  </button>
+                )
+              }
+            >
+              <div className="field">
+                <span className="label">{t.assignee}</span>
+                {who}
+              </div>
+              <div className="field">
+                <span className="label">{t.category}</span>
+                {cat}
+              </div>
+              {project && (
+                <div className="field">
+                  <span className="label">{t.project}</span>
+                  {project}
+                </div>
+              )}
+              {sort && (
+                <div className="field">
+                  <span className="label">{t.sortBy}</span>
+                  {sort}
+                </div>
+              )}
+            </Sheet>
+          )}
+        </Keep>
+      </>
+    )
+  }
+
+  return (
+    <div className="toolbar a" style={{ '--i': 1 } as CSSProperties}>
+      {search}
+      <span className="sep" />
+      {sort}
+      {who}
+      {cat}
+      {project}
     </div>
   )
-}
-
-export function useIsPhone() {
-  const q = '(max-width: 767px)'
-  const [phone, setPhone] = useState(() => matchMedia(q).matches)
-  useEffect(() => {
-    const m = matchMedia(q)
-    const f = () => setPhone(m.matches)
-    m.addEventListener('change', f)
-    return () => m.removeEventListener('change', f)
-  }, [])
-  return phone
 }

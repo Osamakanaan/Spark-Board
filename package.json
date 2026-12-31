@@ -13,6 +13,7 @@
     "db:generate": "drizzle-kit generate",
     "db:reset": "node scripts/reset-db.mjs",
     "db:migrate:prod": "wrangler d1 migrations apply DB --remote",
+    "themes": "vite-node scripts/themes.ts --write",
     "user:create": "vite-node scripts/create-user.ts --",
     "deploy": "npm run build && npm run db:migrate:prod && wrangler deploy"
   },
@@ -34,7 +35,6 @@
     "autoprefixer": "^10.4.20",
     "drizzle-kit": "^0.31.11",
     "postcss": "^8.4.47",
-    "tailwindcss": "^3.4.13",
     "typescript": "^5.6.2",
     "vite": "^5.4.8",
     "vite-node": "^2.1.2",

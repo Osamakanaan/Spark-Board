@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Base" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <!-- While the app starts: the spark, where the app's own opening screen has it. -->
+    <style name="Opening" parent="Base">
+        <item name="android:windowBackground">@drawable/opening</item>
+    </style>
+
+    <style name="Running" parent="Base">
+        <item name="android:windowBackground">@color/frame</item>
+    </style>
+</resources>

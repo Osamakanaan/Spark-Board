@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">سبارك بورد</string>
+    <!-- The kind of notification, as Android's settings list it. -->
+    <string name="updates">المهام والمواعيد</string>
+</resources>

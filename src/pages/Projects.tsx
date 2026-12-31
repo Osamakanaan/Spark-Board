@@ -1,29 +1,30 @@
-import { ArrowLeft, ArrowClockwise, Plus, WarningCircle } from '@phosphor-icons/react'
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, Plus, WarningCircle } from '@phosphor-icons/react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { Link, useParams } from 'react-router-dom'
 import type { Project, ProjectDetail, ProjectStatus } from '../../shared/types'
-import { History, MoveDeadlineForm } from '../components/MoveDeadline'
+import { EditText } from '../components/Grow'
+import { DueBlock, Log, MoveDeadlineForm } from '../components/MoveDeadline'
 import { Dropdown, PeoplePicker } from '../components/Pickers'
-import { MenuButton } from '../components/Shell'
-import { applyFilters, Seg, Toolbar, useIsPhone, type Filters, type Mode } from '../components/TaskHead'
-import { Board, CalendarView, ListView, PhoneList } from '../components/TaskViews'
-import { Avatars, bigDue, DateChip, Moved, PROJECT_STATUS, StatusChip, Tag } from '../components/ui'
+import { Seg } from '../components/Seg'
+import { HeadTools, PageHead } from '../components/Shell'
+import { applyFilters, isFiltered, ModeSeg, NO_FILTERS, Toolbar, useMode, type Filters, type Mode } from '../components/TaskHead'
+import { Board, CalendarView, ListView, TaskEmpty } from '../components/TaskViews'
+import { Avatars, DateChip, Empty, Moved, PROJECT_STATUS, Segs, Skeleton, StatusChip, Tag } from '../components/ui'
 import { api, errCode } from '../lib/api'
-import { fmtFull } from '../lib/format'
+import { useIsPhone } from '../lib/hooks'
 import { useStore } from '../store'
 
-function Progress({ p, i = 0 }: { p: Project; i?: number }) {
+const at = (i: number) => ({ '--i': i }) as CSSProperties
+
+function Progress({ p }: { p: Project }) {
   const { t } = useStore()
-  const pct = p.taskCount ? Math.round((p.doneCount / p.taskCount) * 100) : 0
   return (
     <div className="prog">
       <div className="pl">
         <span className="tnum">{t.tasksDone(p.doneCount, p.taskCount)}</span>
-        <b className="tnum">{pct}%</b>
+        <b className="tnum">{p.taskCount ? Math.round((p.doneCount / p.taskCount) * 100) : 0}%</b>
       </div>
-      <div className="ptrack">
-        <span style={{ width: `${pct}%`, '--i': i } as React.CSSProperties} />
-      </div>
+      <Segs done={p.doneCount} late={p.status === 'done' ? 0 : p.lateCount} total={p.taskCount} />
     </div>
   )
 }
@@ -39,123 +40,142 @@ function LateChip({ n }: { n: number }) {
   )
 }
 
-function ProjectTags({ project, max }: { project: Project; max?: number }) {
+/** The categories of the project's tasks. */
+function ProjectTags({ project }: { project: Project }) {
   const s = useStore()
-  const taskCats = [...new Set(s.tasks.filter((x) => x.projectId === project.id).map((x) => x.categoryId))]
-  const raw = taskCats.length ? taskCats : project.categoryIds
-  const order = new Map(s.categories.map((c, idx) => [c.id, idx]))
-  const sorted = [...new Set(raw)]
-    .filter((cid) => s.category(cid))
-    .sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999))
-  const shown = max && sorted.length > max ? sorted.slice(0, max) : sorted
-  const rest = sorted.length - shown.length
+  const used = new Set(s.tasks.filter((x) => x.projectId === project.id).map((x) => x.categoryId))
+  const ids = s.categories.filter((c) => (used.size ? used.has(c.id) : project.categoryIds.includes(c.id))).map((c) => c.id)
   return (
     <>
-      {shown.map((cid) => (
-        <Tag key={cid} categoryId={cid} />
+      {ids.map((id) => (
+        <Tag key={id} categoryId={id} />
       ))}
-      {rest > 0 && <span className="tag tag-more tnum">+{rest}</span>}
     </>
   )
 }
 
+function ProjectCard({ p, i }: { p: Project; i: number }) {
+  const s = useStore()
+  const done = p.status === 'done'
+  const leads = p.leadIds.map((id) => s.person(id)?.name).filter(Boolean)
+  return (
+    <Link to={`/projects/${p.id}`} className={`pcard a ${done ? 'is-done' : ''}`} style={at(i)}>
+      <span className="prow">
+        <StatusChip status={p.status} />
+        <span className="grow" />
+        <Moved n={p.moveCount} />
+        <DateChip due={p.due} done={done} doneAt={p.doneAt} masc />
+      </span>
+      <span className="pn">
+        <b className="pt" dir="auto">
+          {p.name}
+        </b>
+        {p.description && (
+          <span className="pd" dir="auto">
+            {p.description}
+          </span>
+        )}
+      </span>
+      <Progress p={p} />
+      <span className="pf">
+        <Avatars ids={[...p.leadIds, ...p.memberIds]} max={4} />
+        <span className="pl-n" dir="auto">
+          {leads.join(s.lang === 'ar' ? '، ' : ', ')}
+        </span>
+        {!done && <LateChip n={p.lateCount} />}
+      </span>
+    </Link>
+  )
+}
+
+const ORDER: ProjectStatus[] = ['active', 'coming', 'postponed', 'on_hold', 'done']
+
 export function ProjectsPage() {
   const s = useStore()
-  const { t, lang, today } = s
-  const nav = useNavigate()
+  const { t } = s
   const [status, setStatus] = useState<ProjectStatus | 'all'>('all')
-  const list = s.projects.filter((p) => status === 'all' || p.status === status).sort((a, b) => a.due.localeCompare(b.due))
-  const sep = lang === 'ar' ? '، ' : ', '
+  const list = s.projects
+    .filter((p) => status === 'all' || p.status === status)
+    .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (a.status === 'done' ? (b.doneAt ?? 0) - (a.doneAt ?? 0) : a.due.localeCompare(b.due)))
+  const count = (x: ProjectStatus) => s.projects.filter((p) => p.status === x).length
+  const tabs = [
+    { v: 'all' as ProjectStatus | 'all', label: t.all, icon: <small className="tnum">{s.projects.length}</small> },
+    ...PROJECT_STATUS.filter((x) => count(x.id) || x.id === status).map((x) => ({ v: x.id as ProjectStatus | 'all', label: t[x.key], icon: <small className="tnum">{count(x.id)}</small> })),
+  ]
   return (
-    <div className="enter" style={{ display: 'contents' }}>
-      <div className="head a" style={{ '--i': 0 } as React.CSSProperties}>
-        <MenuButton />
-        <h1>{t.projects}</h1>
-        <Dropdown
-          value={status}
-          options={[{ v: 'all' as ProjectStatus | 'all', label: t.allProjects }, ...PROJECT_STATUS.map((x) => ({ v: x.id as ProjectStatus | 'all', label: t[x.key], sw: x.color }))]}
-          onChange={setStatus}
-          label={t.status}
-        />
-        <div className="grow" />
-        <button className="pillbtn accent" onClick={() => s.setNewProject(true)}>
-          <Plus className="icon" weight="bold" />
-          {t.newProject}
-        </button>
-      </div>
-      {s.loaded && !list.length && <div className="empty a">{t.noProjects}</div>}
-      <div className="pgrid">
-        {list.map((p, k) => {
-          const late = p.status === 'active' && p.due < today
-          return (
-            <button key={p.id} className={`pcard a ${late ? 'late' : ''}`} style={{ '--i': k + 1 } as React.CSSProperties} onClick={() => nav(`/projects/${p.id}`)}>
-              <span className="prow">
-                <StatusChip status={p.status} />
-              </span>
-              <span>
-                <span className="pt">{p.name}</span>
-                {p.description && <span className="pd">{p.description}</span>}
-              </span>
-              <Progress p={p} i={k} />
-              <span className="prow">
-                <DateChip due={p.due} done={p.status === 'done'} />
-                <LateChip n={p.lateCount} />
-                <Moved n={p.moveCount} />
-              </span>
-              <span className="pf">
-                <Avatars ids={[...p.leadIds, ...p.memberIds]} />
-                <span style={{ color: 'var(--muted)', fontSize: 13.5, marginInlineStart: 'auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {t.lead}:{' '}
-                  <span style={{ color: 'var(--fg)' }}>
-                    {p.leadIds
-                      .map((id) => s.person(id)?.name)
-                      .filter(Boolean)
-                      .join(sep)}
-                  </span>
-                </span>
-              </span>
+    <div className="enter">
+      <PageHead title={t.projects} action={{ label: t.newProject, run: () => s.setNewProject(true) }} />
+      {s.projects.length > 0 && (
+        <div className="tabrow noscroll a" style={at(1)}>
+          <Seg className="count" label={t.status} value={status} onChange={setStatus} options={tabs} />
+        </div>
+      )}
+      {!s.loaded ? (
+        <Skeleton rows={6} className="cards" />
+      ) : list.length ? (
+        <div className="pgrid" key={status}>
+          {list.map((p, k) => (
+            <ProjectCard key={p.id} p={p} i={k + 2} />
+          ))}
+        </div>
+      ) : (
+        <Empty
+          action={
+            <button type="button" className="pillbtn accent sm" onClick={() => s.setNewProject(true)}>
+              <Plus className="icon" weight="bold" />
+              {t.newProject}
             </button>
-          )
-        })}
-      </div>
+          }
+        >
+          {s.projects.length ? t.noProjectsHere : t.noProjects}
+        </Empty>
+      )}
     </div>
   )
 }
 
 export function ProjectPage() {
   const s = useStore()
-  const { t, lang, today } = s
+  const { t, today } = s
   const { id } = useParams()
   const phone = useIsPhone()
-  const [p, setP] = useState<ProjectDetail | null>(null)
+  const [full, setFull] = useState<ProjectDetail | null>(null)
   const [missing, setMissing] = useState(false)
-  const [pp, setPp] = useState(false)
-  const [mode, setMode] = useState<Mode>('board')
-  const [f, setF] = useState<Filters>({ q: '', sort: 'due', cat: 'all', project: 'all', mine: false })
+  const [moving, setMoving] = useState(false)
+  const [saved, setSaved] = useMode()
+  const [cal, setCal] = useState(false)
+  const [f, setF] = useState<Filters>(NO_FILTERS)
+  const mode: Mode = cal ? 'cal' : saved
   const summary = s.project(id ?? null)
 
   useEffect(() => {
-    setP(null)
-    setPp(false)
+    setFull(null)
+    setMissing(false)
+    setMoving(false)
+    setF(NO_FILTERS)
+    let live = true
     api<{ project: ProjectDetail }>(`/projects/${id}?today=${today}`)
-      .then((r) => setP(r.project))
-      .catch(() => setMissing(true))
+      .then((r) => live && setFull(r.project))
+      .catch(() => live && setMissing(true))
+    return () => {
+      live = false
+    }
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Keep counts in step when tasks change elsewhere.
-  useEffect(() => {
-    if (summary && p) setP((x) => (x ? { ...x, ...summary, moves: x.moves } : x))
-  }, [summary]) // eslint-disable-line react-hooks/exhaustive-deps
+  const all = useMemo(() => s.tasks.filter((x) => x.projectId === id), [s.tasks, id])
+  const tasks = useMemo(() => applyFilters(all, f), [all, f])
 
-  const tasks = useMemo(() => applyFilters(s.tasks.filter((x) => x.projectId === id), f, s.me.id), [s.tasks, f, id, s.me.id])
+  // The list already has the counts; the detail adds the log.
+  const detail = full?.id === id ? full : null
+  const p = summary ?? detail
+  const moves = detail?.moves ?? []
 
-  if (missing) return <div className="empty">{t.errors.not_found}</div>
-  if (!p) return null
+  if (missing && !p) return <Empty>{t.errors.not_found}</Empty>
+  if (!p) return <Skeleton rows={6} />
 
   const done = p.status === 'done'
-  const big = bigDue(t, p.due, done, today)
   const apply = (next: ProjectDetail) => {
-    setP(next)
+    setFull(next)
     s.putProject(next)
   }
   const patch = async (body: Record<string, unknown>) => {
@@ -166,120 +186,103 @@ export function ProjectPage() {
       s.toast(t.errors[errCode(e)])
     }
   }
+  const newDefaults = { projectId: p.id }
+  const toolbar = all.length > 5 && <Toolbar f={f} set={(x) => setF((y) => ({ ...y, ...x }))} showProject={false} sortable={mode !== 'cal'} />
 
   return (
-    <div className="enter" style={{ display: 'contents' }}>
-      <div className="head a" style={{ '--i': 0 } as React.CSSProperties}>
-        <MenuButton />
+    <div className="enter">
+      <div className="head slim a" style={at(0)}>
         <Link className="backlink" to="/projects">
           <ArrowLeft className="icon flip" />
-          {t.back}
+          {t.projects}
         </Link>
+        <span className="grow" />
+        {phone && <HeadTools />}
       </div>
       <div className="phero">
-        <section className="panel a" style={{ '--i': 1 } as React.CSSProperties}>
+        <section className="panel a" style={at(1)}>
           <div className="tags">
-            <ProjectTags project={p} />
             <StatusChip status={p.status} />
-            <Moved n={p.moves.length} />
+            <ProjectTags project={p} />
+            <Moved n={p.moveCount} />
           </div>
-          <div>
-            <input
-              className="title-in"
-              style={{ fontSize: 34 }}
-              key={`n${p.name}`}
-              defaultValue={p.name}
-              aria-label={t.pName}
-              maxLength={120}
-              onBlur={(e) => {
-                const v = e.target.value.trim()
-                if (v && v !== p.name) patch({ name: v })
-                else e.target.value = p.name
-              }}
-              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-            />
-            <textarea
-              className="desc-in"
-              key={`d${p.description}`}
-              defaultValue={p.description}
-              placeholder={t.tDesc}
-              aria-label={t.tDesc}
-              rows={Math.min(6, Math.max(1, p.description.split('\n').length))}
-              onBlur={(e) => e.target.value.trim() !== p.description && patch({ description: e.target.value.trim() })}
-            />
+          <div className="d-text big">
+            <EditText key={p.id} className="title-in" value={p.name} required oneLine aria-label={t.pName} maxLength={120} onSave={(v) => patch({ name: v })} />
+            <EditText key={`d${p.id}`} className="desc-in" value={p.description} placeholder={t.tDescPh} aria-label={t.tDesc} maxLength={5000} onSave={(v) => patch({ description: v })} />
           </div>
           <Progress p={p} />
           <div className="pmeta">
             <div>
               {t.lead}
-              <PeoplePicker value={p.leadIds} includeIds={p.leadIds} onChange={(ids) => patch({ leadIds: ids })} label={t.lead} />
+              <PeoplePicker className="full" value={p.leadIds} includeIds={p.leadIds} onChange={(ids) => patch({ leadIds: ids })} label={t.lead} />
             </div>
             <div>
               {t.status}
-              <Dropdown value={p.status} options={PROJECT_STATUS.map((x) => ({ v: x.id, label: t[x.key], sw: x.color }))} onChange={(v) => patch({ status: v })} label={t.status} />
+              <Dropdown className="full" value={p.status} options={PROJECT_STATUS.map((x) => ({ v: x.id, label: t[x.key], sw: x.color }))} onChange={(v) => patch({ status: v })} label={t.status} />
             </div>
             {p.memberIds.length > 0 && (
-              <div>
-                {t.members}
-                <span style={{ height: 44 }}>
-                  <Avatars ids={p.memberIds} />
-                </span>
+              <div className="pmem">
+                {t.people}
+                <Avatars ids={p.memberIds} max={5} size={36} />
               </div>
             )}
           </div>
         </section>
-        <section className="panel a" style={{ '--i': 2 } as React.CSSProperties}>
-          <div className={`dl ${big.kind}`}>
-            <span className="l">{t.deadline}</span>
-            <span className="b tnum">{big.text}</span>
-            <span className="d tnum">{fmtFull(lang, p.due)}</span>
-            {!done && (
-              <button className="pillbtn" onClick={() => setPp(!pp)} aria-expanded={pp}>
-                <ArrowClockwise className="icon" weight="bold" />
-                {t.move}
-              </button>
+        <section className="panel a" style={at(2)}>
+          <DueBlock masc due={p.due} done={done} moving={moving} onMove={() => setMoving(!moving)}>
+            {!done && p.lateCount > 0 && (
+              <p className="tnum">
+                <WarningCircle className="icon" weight="fill" />
+                {t.lateTasks(p.lateCount)}
+              </p>
             )}
-          </div>
-          {pp && (
+          </DueBlock>
+          {moving && (
             <MoveDeadlineForm<{ project: ProjectDetail }>
               url={`/projects/${p.id}/move-deadline?today=${today}`}
               due={p.due}
-              onCancel={() => setPp(false)}
+              onCancel={() => setMoving(false)}
               onDone={(r) => {
                 apply(r.project)
-                setPp(false)
+                setMoving(false)
               }}
             />
           )}
-          <LateChip n={p.lateCount} />
-          <div>
-            <div className="sh">{t.history}</div>
-            <History createdAt={p.createdAt} createdBy={p.leadId} moves={p.moves} doneAt={p.doneAt} doneBy={p.leadId} />
+          <div className="sec">
+            <h3 className="sh">{t.pLog}</h3>
+            <Log masc createdAt={p.createdAt} createdBy={p.leadId} moves={moves} doneAt={p.doneAt} />
           </div>
         </section>
       </div>
 
-      <div className="head a" style={{ '--i': 3, marginTop: 8 } as React.CSSProperties}>
-        <h1 style={{ fontSize: 26 }}>{t.pTasks}</h1>
-        <Seg mode={mode} onMode={setMode} />
-        <div className="grow" />
-        <button className="pillbtn accent" onClick={() => s.openNewTask({ projectId: p.id })}>
+      <div className="head part a" style={at(3)}>
+        <h2>{t.pTasks}</h2>
+        <ModeSeg
+          mode={mode}
+          onMode={(m) => {
+            setCal(m === 'cal')
+            if (m !== 'cal') setSaved(m)
+          }}
+        />
+        {phone && toolbar}
+        <span className="grow" />
+        <button type="button" className={phone ? 'sqbtn accent' : 'pillbtn accent'} onClick={() => s.openNewTask(newDefaults)} aria-label={t.newTask}>
           <Plus className="icon" weight="bold" />
-          {t.newTask}
+          {!phone && t.newTask}
         </button>
       </div>
-      <Toolbar f={f} set={(x) => setF((y) => ({ ...y, ...x }))} showProject={false} />
-      {mode === 'board' ? (
-        <Board tasks={tasks} sort={f.sort} newDefaults={{ projectId: p.id }} hideProject />
-      ) : mode === 'list' ? (
-        phone ? (
-          <PhoneList tasks={tasks} sort={f.sort} />
+      {!phone && toolbar}
+      <div className="view" key={mode}>
+        {mode === 'cal' ? (
+          <CalendarView tasks={tasks} projects={[p]} newDefaults={newDefaults} hideProject />
+        ) : !tasks.length ? (
+          <TaskEmpty filtered={isFiltered(f) && all.length > 0} onClear={() => setF(NO_FILTERS)} newDefaults={newDefaults} />
+        ) : mode === 'board' ? (
+          <Board tasks={tasks} sort={f.sort} newDefaults={newDefaults} hideProject />
         ) : (
-          <ListView tasks={tasks} sort={f.sort} />
-        )
-      ) : (
-        <CalendarView tasks={tasks} />
-      )}
+          <ListView tasks={tasks} sort={f.sort} hideProject />
+        )}
+      </div>
     </div>
   )
 }

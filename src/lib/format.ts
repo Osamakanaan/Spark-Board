@@ -15,6 +15,16 @@ export const fmtFull = (lang: Lang, d: string | number | Date) =>
 export const fmtPick = (lang: Lang, d: string) =>
   fromDay(d).toLocaleDateString(loc(lang), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 export const fmtMonth = (lang: Lang, d: Date) => d.toLocaleDateString(loc(lang), { month: 'long', year: 'numeric' })
+/** Weeks start on Saturday in Arabic and on Monday in English. */
+export const weekStart = (lang: Lang) => (lang === 'ar' ? 6 : 1)
+/** Seven weekday names, Sunday first, turned so they begin where the week does. */
+export const weekOf = (lang: Lang, names: string[]) => names.map((_, i) => names[(i + weekStart(lang)) % 7])
+/** The weekday on its own, in full. */
+export const fmtDay = (lang: Lang, d: string | Date) => (typeof d === 'string' ? fromDay(d) : d).toLocaleDateString(loc(lang), { weekday: 'long' })
+/** Weekday, day and month, without the year. */
+export const fmtLong = (lang: Lang, d: string | Date) =>
+  (typeof d === 'string' ? fromDay(d) : d).toLocaleDateString(loc(lang), { weekday: 'long', day: 'numeric', month: 'long' })
+export const fmtMonthName = (lang: Lang, d: string | Date) => (typeof d === 'string' ? fromDay(d) : d).toLocaleDateString(loc(lang), { month: 'long' })
 export const fmtWeekday = (lang: Lang, d: string | Date) =>
   (typeof d === 'string' ? fromDay(d) : d).toLocaleDateString(loc(lang), { weekday: 'short' })
 
