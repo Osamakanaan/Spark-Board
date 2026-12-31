@@ -14,6 +14,8 @@ The SparkLight team's project board. Every project and every task has a deadline
 
 Stack: React + Vite, a Cloudflare Worker with Hono, D1 with Drizzle. One Worker serves the app and `/api`.
 
+The Android app is in [mobile/](mobile/README.md): Flutter, the same API and accounts.
+
 ## Run it locally
 
 ```sh

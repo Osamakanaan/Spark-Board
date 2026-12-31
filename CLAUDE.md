@@ -22,3 +22,11 @@ Spark Board: the SparkLight team's project and task board. See README.md for fea
 - `--sb` holds the browser's scrollbar width (`src/main.tsx`), so scrolling boxes stay lined up with what is around them.
 - Copy lives in `src/i18n.ts`; `en` is typed against `ar`, so a missing string fails typecheck. Counted words go through its plural helpers (Arabic has one, two, few, many). Use logical CSS properties (`inset-inline-start`, `margin-inline-*`) so RTL works.
 - Phone first: check every screen at about 390px wide with no sideways scroll.
+
+## Android app (`mobile/`)
+
+- Flutter, no packages for state or routing: one `Store` (`lib/core/store.dart`), the same API and session cookie as the web app. How to run, check and build it: `mobile/README.md`.
+- It follows the web app's phone look. A change to a colour, size, text or rule on one side belongs on the other too: tokens in `lib/ui/theme.dart`, texts in `lib/core/strings.dart`.
+- The API must keep answering app versions that are already installed: add fields, don't rename or remove them.
+- The repo is public: never commit `android/key.properties` or a `.jks` file. Every APK needs that same key and a higher number after the `+` in `pubspec.yaml`.
+- `dart format` uses the width in `analysis_options.yaml`.

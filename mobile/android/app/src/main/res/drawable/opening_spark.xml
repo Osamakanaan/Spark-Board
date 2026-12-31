@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Twelve rays, the same size and place as Sparkling on the app's opening screen -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <path
+        android:pathData="M144.00,122.71L144.00,132.79M154.64,125.56L149.61,134.29M162.44,133.36L153.71,138.39M165.29,144.00L155.21,144.00M162.44,154.64L153.71,149.61M154.64,162.44L149.61,153.71M144.00,165.29L144.00,155.21M133.36,162.44L138.39,153.71M125.56,154.64L134.29,149.61M122.71,144.00L132.79,144.00M125.56,133.36L134.29,138.39M133.36,125.56L138.39,134.29"
+        android:strokeWidth="4.55"
+        android:strokeColor="@color/accent"
+        android:strokeLineCap="round" />
+</vector>

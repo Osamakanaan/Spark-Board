@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon's eight rays beside a notification; Android gives them their colour -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12.00,7.77L12.00,2.98M14.99,9.01L18.38,5.62M16.23,12.00L21.02,12.00M14.99,14.99L18.38,18.38M12.00,16.23L12.00,21.02M9.01,14.99L5.62,18.38M7.77,12.00L2.98,12.00M9.01,9.01L5.62,5.62"
+        android:strokeWidth="2.3"
+        android:strokeColor="#ffffff"
+        android:strokeLineCap="round" />
+</vector>

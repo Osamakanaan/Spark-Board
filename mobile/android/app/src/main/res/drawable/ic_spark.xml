@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The board's icon: eight rays, as in public/favicon.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54.00,43.34L54.00,33.91M61.54,46.46L68.21,39.79M64.66,54.00L74.09,54.00M61.54,61.54L68.21,68.21M54.00,64.66L54.00,74.09M46.46,61.54L39.79,68.21M43.34,54.00L33.91,54.00M46.46,46.46L39.79,39.79"
+        android:strokeWidth="4.92"
+        android:strokeColor="@color/accent"
+        android:strokeLineCap="round" />
+</vector>
