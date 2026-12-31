@@ -236,7 +236,7 @@ class _ViewerState extends State<_Viewer> {
   Widget build(BuildContext context) {
     final store = context.store, a = widget.images[_at];
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: barsOf(true).copyWith(systemNavigationBarColor: Colors.black),
+      value: barsOf(Pal.night).copyWith(systemNavigationBarColor: Colors.black),
       child: Material(
         type: MaterialType.transparency,
         child: Stack(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/models.dart';
+import '../core/native.dart';
 import '../core/text.dart';
 
 /// The colours of the web app (src/styles.css, "tokens"). These stay the same in light and dark.
@@ -169,14 +170,22 @@ ThemeData themeOf(Pal p, bool ar) {
   return base;
 }
 
-/// Clear bars above and below the app, with icons that can be read on it.
-SystemUiOverlayStyle barsOf(bool dark) => SystemUiOverlayStyle(
-  statusBarColor: Colors.transparent,
-  systemNavigationBarColor: Colors.transparent,
-  systemNavigationBarContrastEnforced: false,
-  statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-  systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-);
+/// Clear bars above and below the app, with icons that can be read on it. Before Android 10 the app ends above the
+/// lower bar, which then takes the page's colour; before Android 8 the icons on it are always white.
+SystemUiOverlayStyle barsOf(Pal p) {
+  final icons = p.dark ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    systemNavigationBarColor: switch (Native.version) {
+      < 26 => Colors.black,
+      < 29 => p.frame,
+      _ => Colors.transparent,
+    },
+    systemNavigationBarContrastEnforced: false,
+    statusBarIconBrightness: icons,
+    systemNavigationBarIconBrightness: icons,
+  );
+}
 
 /// One text style for everything. Leading is shared above and below the letters, as in a browser.
 TextStyle style(BuildContext context, {double size = 15, int w = 400, Color? color, double height = 1.45, bool head = false, bool nums = true}) {

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spark_board/app.dart';
@@ -12,8 +13,10 @@ import 'package:spark_board/pages/home.dart';
 import 'package:spark_board/pages/login.dart';
 import 'package:spark_board/pages/projects.dart';
 import 'package:spark_board/pages/task.dart';
+import 'package:spark_board/ui/due.dart';
 import 'package:spark_board/ui/page.dart';
 import 'package:spark_board/ui/shell.dart';
+import 'package:spark_board/ui/widgets.dart';
 
 import 'support.dart';
 
@@ -171,8 +174,76 @@ void main() {
     final task = store.tasks.firstWhere((x) => x.status == 'todo');
     setStatus(tester.element(find.byType(HeadTools).first), task, 'doing');
     await settle(tester);
-    expect(find.text(store.t.error('offline')), findsOneWidget);
+    final said = find.descendant(of: find.byType(Toaster), matching: find.text(store.t.error('offline')));
+    double shown() => tester.widget<AnimatedOpacity>(find.descendant(of: find.byType(Toaster), matching: find.byType(AnimatedOpacity)).first).opacity;
+    expect(said, findsOneWidget);
     expect(store.tasks.firstWhere((x) => x.id == task.id).status, 'todo');
+
+    // The same words again, after they had gone.
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(shown(), 0);
+    setStatus(tester.element(find.byType(HeadTools).first), task, 'doing');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(shown(), 1);
+    await settle(tester);
+
+    // A task opens with what is known of it, and gets the rest once the connection is back.
+    openTask(tester.element(find.byType(HeadTools).first), task.id);
+    await settle(tester);
+    expect(find.byType(TaskSheet), findsOneWidget);
+    expect(find.byType(Log), findsNothing);
+    board.offline = false;
+    await press(tester, store.t.retry);
+    expect(find.byType(Lost), findsNothing);
+    expect(find.byType(Log), findsOneWidget);
+  });
+
+  testWidgets('a step that could not be saved does not stay ticked', (tester) async {
+    final board = FakeBoard(), store = await openApp(tester, board);
+    final id = store.tasks.firstWhere((x) => !x.done && x.checkDone < x.checkTotal).id;
+    final step = (board.task(id)['checklist'] as List).firstWhere((c) => c['done'] == false)['text'] as String;
+    openTask(tester.element(find.byType(HeadTools).first), id);
+    await settle(tester);
+    bool ticked() => tester.widget<Press>(find.ancestor(of: find.text(step), matching: find.byType(Press)).first).on!;
+    await tester.ensureVisible(find.text(step));
+    await settle(tester);
+
+    board.offline = true;
+    await tester.tap(find.text(step));
+    await settle(tester);
+    expect(find.text(store.t.error('offline')), findsWidgets);
+    expect(ticked(), isFalse);
+  });
+
+  testWidgets('no word of the app is cut off on a small phone', (tester) async {
+    for (final lang in ['ar', 'en']) {
+      final store = await openApp(tester, FakeBoard(), lang: lang, size: const Size(360, 720)), t = store.t;
+      final own = {
+        for (final x in store.tasks) x.title,
+        for (final x in store.projects) x.name,
+        for (final x in store.people) x.name,
+        for (final x in store.categories) x.name,
+      };
+      List<String> cut() => [
+        for (final x in find.byType(RichText).evaluate())
+          if ((x.renderObject! as RenderParagraph).didExceedMaxLines && !own.contains((x.widget as RichText).text.toPlainText()))
+            (x.widget as RichText).text.toPlainText(),
+      ];
+      for (final spot in Place.values.where((x) => x != Place.project)) {
+        store.go(Spot(spot));
+        await settle(tester);
+        expect(cut(), isEmpty, reason: '$lang ${spot.name}');
+      }
+      for (final open in [() => press(tester, t.newTask), () => press(tester, t.more)]) {
+        await open();
+        expect(cut(), isEmpty, reason: '$lang, a sheet');
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('a tapped notification opens what it is about', (tester) async {

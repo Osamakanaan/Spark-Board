@@ -27,7 +27,13 @@ class Spot {
   bool get narrowed => cat != null || who != null || show != null;
 }
 
-typedef Toast = ({String text, String? action, VoidCallback? run});
+/// A message at the bottom of the screen. Each one is its own, so the same words show again the next time.
+class Toast {
+  Toast(this.text, {this.action, this.run});
+  final String text;
+  final String? action;
+  final VoidCallback? run;
+}
 
 /// What the overview's tiles count, and what the task list shows behind them.
 final Map<String, bool Function(Task x, String today)> tiles = {
@@ -66,6 +72,9 @@ class Store extends ChangeNotifier {
   List<Project> projects = const [];
   Json? billing;
   bool loaded = false;
+
+  /// The tasks that were opened, with everything in them: opening one again shows it at once.
+  final opened = <String, Task>{};
 
   String _lang = 'ar';
   ThemeMode theme = ThemeMode.system;
@@ -202,6 +211,7 @@ class Store extends ChangeNotifier {
     projects = const [];
     billing = null;
     loaded = false;
+    opened.clear();
     push = null;
     trail = [const Spot(Place.overview)];
     stage = Stage.signedOut;
@@ -314,7 +324,7 @@ class Store extends ChangeNotifier {
   // ---------- telling the person ----------
 
   final toast = ValueNotifier<Toast?>(null);
-  void say(String text, {String? action, VoidCallback? run}) => toast.value = (text: text, action: action, run: run);
+  void say(String text, {String? action, VoidCallback? run}) => toast.value = Toast(text, action: action, run: run);
 
   /// Runs something that may fail, and says why if it does.
   Future<T?> attempt<T>(Future<T> Function() run) async {

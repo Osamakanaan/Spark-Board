@@ -51,7 +51,10 @@ class _TaskSheetState extends State<TaskSheet> {
   final _writing = FocusNode(), _stepping = FocusNode(), _end = GlobalKey();
 
   /// The task with everything in it, once the server has answered.
-  Task? _full;
+  late Task? _full = _store.opened[widget.id];
+
+  /// There was no connection to ask for it.
+  bool _lost = false;
   bool _moving = false, _sending = false;
 
   @override
@@ -67,6 +70,7 @@ class _TaskSheetState extends State<TaskSheet> {
   @override
   void dispose() {
     if (_open == widget.id) _open = null;
+    if (_full != null && _store.stage == Stage.ready) _store.opened[widget.id] = _full!;
     _store.removeListener(_follow);
     for (final x in [_comment, _step]) {
       x.dispose();
@@ -81,16 +85,27 @@ class _TaskSheetState extends State<TaskSheet> {
       final r = await _store.api('/tasks/${widget.id}');
       if (mounted) setState(() => _full = Task(r['task']));
     } catch (e) {
-      // What is already open stays readable without a connection.
-      if (_full != null) return;
-      _store.say(_store.t.error(codeOf(e)));
-      if (mounted) Navigator.of(context).maybePop();
+      if (!mounted) return;
+      final code = codeOf(e);
+      if (code == 'offline' && (_full ?? _store.task(widget.id)) != null) {
+        // What is known stays readable.
+        setState(() => _lost = true);
+      } else if (_full == null || code == 'not_found') {
+        _store.say(_store.t.error(code));
+        Navigator.of(context).maybePop();
+      }
     }
+  }
+
+  void _again() {
+    setState(() => _lost = false);
+    _load();
   }
 
   /// The task was changed from outside this sheet (finished, or a colleague wrote something): ask for its new insides.
   void _follow() {
     final row = _store.task(widget.id), full = _full;
+    if (_lost) return _again();
     if (row == null || full == null) return;
     if (row.status != full.status) {
       setState(() => _full = full.but({'status': row.status, 'doneAt': row.doneAt}));
@@ -125,6 +140,20 @@ class _TaskSheetState extends State<TaskSheet> {
     _call('/tasks/${widget.id}/checklist', body: {'text': v}).then((ok) {
       if (!ok && mounted && _step.text.isEmpty) _step.text = v;
     });
+  }
+
+  /// Ticked right away; the server's answer replaces it, and without one the tick goes back.
+  Future<void> _tick(Step c) async {
+    void mark(bool done) => setState(
+      () => _full = _full!.but({
+        'checklist': [
+          for (final y in _full!.steps) y.id == c.id ? {...y as Json, 'done': done} : y,
+        ],
+      }),
+    );
+    mark(!c.done);
+    final ok = await _call('/checklist/${c.id}', method: 'PATCH', body: {'done': !c.done});
+    if (!ok && mounted) mark(c.done);
   }
 
   Future<void> _send() async {
@@ -276,6 +305,7 @@ class _TaskSheetState extends State<TaskSheet> {
             ],
           ],
         ),
+        if (_lost) Lost(again: _again),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -335,103 +365,95 @@ class _TaskSheetState extends State<TaskSheet> {
             ),
           ],
         ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              spacing: 8,
-              children: [
-                Txt(t.checklist, size: 18, w: 500, head: true),
-                if (steps.isNotEmpty) Txt('$stepsDone/${steps.length}', size: 15, color: p.muted, ltr: true),
-              ],
-            ),
-            if (steps.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: ColoredBox(
-                  color: p.card3,
-                  child: SizedBox(
-                    height: 6,
-                    child: AnimatedFractionallySizedBox(
-                      duration: const Duration(milliseconds: 300),
-                      curve: ease,
-                      alignment: AlignmentDirectional.centerStart,
-                      widthFactor: stepsDone / steps.length,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(color: ok, borderRadius: BorderRadius.all(Radius.circular(99))),
+        if (more != null || !_lost) ...[
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  Txt(t.checklist, size: 18, w: 500, head: true),
+                  if (steps.isNotEmpty) Txt('$stepsDone/${steps.length}', size: 15, color: p.muted, ltr: true),
+                ],
+              ),
+              if (steps.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: ColoredBox(
+                    color: p.card3,
+                    child: SizedBox(
+                      height: 6,
+                      child: AnimatedFractionallySizedBox(
+                        duration: const Duration(milliseconds: 300),
+                        curve: ease,
+                        alignment: AlignmentDirectional.centerStart,
+                        widthFactor: stepsDone / steps.length,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(color: ok, borderRadius: BorderRadius.all(Radius.circular(99))),
+                        ),
                       ),
                     ),
                   ),
                 ),
+              ],
+              const SizedBox(height: 4),
+              for (final c in steps)
+                _StepRow(
+                  c,
+                  key: ValueKey(c.id),
+                  onTick: () => _tick(c),
+                  onDelete: () => _call('/checklist/${c.id}', method: 'DELETE'),
+                ),
+              Row(
+                spacing: 11,
+                children: [
+                  Container(
+                    width: 23,
+                    height: 23,
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(7), color: p.card2),
+                    child: Center(child: Ico(Ph.plusBold, size: 12, color: p.muted)),
+                  ),
+                  Expanded(
+                    child: Writer(
+                      controller: _step,
+                      focus: _stepping,
+                      hint: t.addStep,
+                      max: 300,
+                      size: 15.5,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      onDone: (_) {
+                        _addStep();
+                        _stepping.requestFocus();
+                      },
+                    ),
+                  ),
+                ],
               ),
             ],
-            const SizedBox(height: 4),
-            for (final c in steps)
-              _StepRow(
-                c,
-                key: ValueKey(c.id),
-                onTick: () {
-                  // Ticked right away; the server's answer replaces it.
-                  setState(
-                    () => _full = more!.but({
-                      'checklist': [
-                        for (final y in steps) y.id == c.id ? {...y as Json, 'done': !c.done} : y,
-                      ],
-                    }),
-                  );
-                  _call('/checklist/${c.id}', method: 'PATCH', body: {'done': !c.done});
-                },
-                onDelete: () => _call('/checklist/${c.id}', method: 'DELETE'),
-              ),
-            Row(
-              spacing: 11,
-              children: [
-                Container(
-                  width: 23,
-                  height: 23,
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(7), color: p.card2),
-                  child: Center(child: Ico(Ph.plusBold, size: 12, color: p.muted)),
+          ),
+          Column(
+            key: _end,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              Txt(t.activity, size: 18, w: 500, head: true),
+              if (more == null)
+                const Skeleton(rows: 2)
+              else
+                Log(
+                  createdAt: more.createdAt,
+                  createdBy: more.createdBy,
+                  moves: more.moves,
+                  comments: more.comments,
+                  doneAt: more.doneAt,
+                  doneNote: more.doneNote,
+                  doneFiles: more.attachments.where((a) => a.forDone).toList(),
+                  onDelete: _delete,
                 ),
-                Expanded(
-                  child: Writer(
-                    controller: _step,
-                    focus: _stepping,
-                    hint: t.addStep,
-                    max: 300,
-                    size: 15.5,
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    onDone: (_) {
-                      _addStep();
-                      _stepping.requestFocus();
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        Column(
-          key: _end,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            Txt(t.activity, size: 18, w: 500, head: true),
-            if (more == null)
-              const Skeleton(rows: 2)
-            else
-              Log(
-                createdAt: more.createdAt,
-                createdBy: more.createdBy,
-                moves: more.moves,
-                comments: more.comments,
-                doneAt: more.doneAt,
-                doneNote: more.doneNote,
-                doneFiles: more.attachments.where((a) => a.forDone).toList(),
-                onDelete: _delete,
-              ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ],
     );
   }

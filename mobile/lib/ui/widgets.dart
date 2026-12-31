@@ -687,6 +687,28 @@ class _Dashes extends CustomPainter {
 }
 
 /// Grey blocks while the first answer is on its way.
+/// In the place of what could not be loaded: there is no connection, try again.
+class Lost extends StatelessWidget {
+  const Lost({super.key, required this.again});
+  final VoidCallback again;
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal, t = context.store.t;
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 8, 8),
+      decoration: BoxDecoration(color: p.card2, borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        spacing: 10,
+        children: [
+          Ico(Ph.wifiSlash, color: p.muted),
+          Expanded(child: Txt(t.error('offline'), color: p.fg2)),
+          Btn(t.retry, small: true, onTap: again),
+        ],
+      ),
+    );
+  }
+}
+
 class Skeleton extends StatefulWidget {
   const Skeleton({super.key, this.rows = 5, this.height = 58, this.gap = 8});
   final int rows;
@@ -811,7 +833,21 @@ class _SegState<T> extends State<Seg<T>> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     final h = widget.track ? 40.0 : (widget.scroll ? 44.0 : 46.0);
     final r = BorderRadius.circular(widget.track ? 11 : 14);
-    final gap = widget.track ? 0.0 : 6.0;
+    final gap = widget.track ? 0.0 : 6.0, side = widget.scroll ? 15.0 : 8.0, size = widget.track ? 14.5 : 15.5;
+    final type = style(context, size: size, w: 500), scale = MediaQuery.textScalerOf(context), dir = Directionality.of(context);
+
+    /// The width at which all of a choice can be read.
+    int needs(Choice<T> o) {
+      final words = TextPainter(
+        text: TextSpan(text: o.label, style: type),
+        textDirection: dir,
+        textScaler: scale,
+      )..layout();
+      final w = words.width + side * 2 + (o.icon == null ? 0 : 28) + (o.n == null ? 0 : 8 + 9 * '${o.n}'.length);
+      words.dispose();
+      return w.ceil();
+    }
+
     Widget button(Choice<T> o) {
       final on = o.v == widget.value;
       final fg = on ? p.frame : (widget.track ? p.muted : p.fg);
@@ -822,7 +858,7 @@ class _SegState<T> extends State<Seg<T>> {
         child: Container(
           key: _keys.putIfAbsent(o.v, GlobalKey.new),
           height: h,
-          padding: EdgeInsets.symmetric(horizontal: widget.scroll ? 15 : 8),
+          padding: EdgeInsets.symmetric(horizontal: side),
           decoration: BoxDecoration(color: widget.track || on ? null : p.card, borderRadius: r),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -831,7 +867,10 @@ class _SegState<T> extends State<Seg<T>> {
             children: [
               if (o.icon != null) Ico(o.icon!, color: fg),
               Flexible(
-                child: Txt(o.label, size: widget.track ? 14.5 : 15.5, w: 500, color: fg, lines: 1),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Txt(o.label, size: size, w: 500, color: fg, lines: 1),
+                ),
               ),
               if (o.n != null) Txt('${o.n}', size: 14, w: 500, color: on ? fg.withValues(alpha: .65) : p.muted),
             ],
@@ -860,10 +899,8 @@ class _SegState<T> extends State<Seg<T>> {
             spacing: gap,
             children: [
               for (final o in widget.options)
-                // Where it is tight, a longer word gets more room.
-                widget.scroll
-                    ? button(o)
-                    : Expanded(flex: o.icon != null ? 44 + o.label.length * 8 : (widget.options.length > 3 ? 24 + o.label.length * 7 : 1), child: button(o)),
+                // Two or three plain words share the row evenly. Where it is tight, a longer word gets more room.
+                widget.scroll ? button(o) : Expanded(flex: o.icon == null && widget.options.length < 4 ? 1 : needs(o), child: button(o)),
             ],
           ),
         ],

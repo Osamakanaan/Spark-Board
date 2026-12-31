@@ -33,7 +33,7 @@ class App extends StatelessWidget {
           themeMode: store.theme,
           themeAnimationDuration: const Duration(milliseconds: 300),
           builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-            value: barsOf(context.pal.dark),
+            value: barsOf(context.pal),
             // The phone's own text size counts, up to what the layout can hold.
             child: MediaQuery.withClampedTextScaling(
               minScaleFactor: .9,

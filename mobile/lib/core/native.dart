@@ -7,10 +7,14 @@ import 'package:flutter/services.dart';
 abstract final class Native {
   static const _channel = MethodChannel('spark/native');
 
+  /// Android's version, as its API level: 26 is Android 8, 29 is Android 10.
+  static int version = 36;
+
   /// The app's own folders: one that stays, one that Android may empty.
-  static Future<({Directory files, Directory cache})> folders() async {
-    final r = (await _channel.invokeMapMethod<String, String>('folders'))!;
-    return (files: Directory(r['files']!), cache: Directory(r['cache']!));
+  static Future<({Directory files, Directory cache})> start() async {
+    final r = (await _channel.invokeMapMethod<String, Object>('start'))!;
+    version = r['version'] as int;
+    return (files: Directory(r['files'] as String), cache: Directory(r['cache'] as String));
   }
 
   /// Opens a file in another app. False when no app can.

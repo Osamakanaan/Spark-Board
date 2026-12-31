@@ -44,7 +44,7 @@ class MainActivity : FlutterActivity() {
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "spark/native")
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "folders" -> result.success(mapOf("files" to filesDir.path, "cache" to cacheDir.path))
+                "start" -> result.success(mapOf("files" to filesDir.path, "cache" to cacheDir.path, "version" to Build.VERSION.SDK_INT))
                 "open" -> result.success(open(call.argument("path")!!, call.argument("type")!!))
                 "link" -> result.success(link).also { link = null }
                 "night" -> result.success(null).also { night(call.arguments as String) }

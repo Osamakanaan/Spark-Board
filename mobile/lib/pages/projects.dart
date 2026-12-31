@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Step;
 
+import '../core/api.dart';
 import '../core/models.dart';
 import '../core/store.dart';
 import '../ui/due.dart';
@@ -153,7 +154,10 @@ class _ProjectPageState extends State<ProjectPage> {
 
   /// With its log of moves, once the server has answered.
   Project? _full;
-  bool _missing = false, _moving = false, _cal = false;
+  bool _moving = false, _cal = false;
+
+  /// Why the server's answer is missing.
+  String? _failed;
   Filters _f = const Filters();
   int _turns = 0;
 
@@ -167,8 +171,8 @@ class _ProjectPageState extends State<ProjectPage> {
     try {
       final r = await _store.api('/projects/${widget.id}?today=${_store.today}');
       if (mounted) setState(() => _full = Project(r['project']));
-    } catch (_) {
-      if (mounted) setState(() => _missing = true);
+    } catch (e) {
+      if (mounted) setState(() => _failed = codeOf(e));
     }
   }
 
@@ -217,7 +221,7 @@ class _ProjectPageState extends State<ProjectPage> {
         ),
       ),
     );
-    if (x == null) return PageBody('project', children: [head, _missing ? Empty(t.error('not_found')) : const Skeleton(rows: 6)]);
+    if (x == null) return PageBody('project', children: [head, _failed != null ? Empty(t.error(_failed!)) : const Skeleton(rows: 6)]);
 
     final all = store.tasks.where((k) => k.projectId == x.id).toList(), tasks = _f.on(all);
     final used = all.map((k) => k.categoryId).toSet();
@@ -323,7 +327,15 @@ class _ProjectPageState extends State<ProjectPage> {
                 ],
               ),
               Txt(t.pLog, size: 18, w: 500, head: true),
-              Log(createdAt: x.createdAt, createdBy: x.leadId, moves: _full?.moves ?? const [], doneAt: x.doneAt, project: true),
+              if (_full == null && _failed == 'offline')
+                Lost(
+                  again: () {
+                    setState(() => _failed = null);
+                    _load();
+                  },
+                )
+              else
+                Log(createdAt: x.createdAt, createdBy: x.leadId, moves: _full?.moves ?? const [], doneAt: x.doneAt, project: true),
             ],
           ),
         ),
