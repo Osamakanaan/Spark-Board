@@ -38,6 +38,8 @@ const ar = {
   signOut: 'تسجيل الخروج',
   language: 'اللغة',
   theme: 'المظهر',
+  looks: { spark: 'سبارك', classic: 'كلاسيكي', ink: 'حبر', sea: 'بحر', fairuz: 'فيروز', olive: 'زيتون', berry: 'توت', violet: 'بنفسج' },
+  lightDark: 'فاتح أو داكن',
   themes: { auto: 'تلقائي', light: 'فاتح', dark: 'داكن' },
   // search
   find: 'ابحث',
@@ -343,6 +345,8 @@ const en: Dict = {
   signOut: 'Sign out',
   language: 'Language',
   theme: 'Theme',
+  looks: { spark: 'Spark', classic: 'Classic', ink: 'Ink', sea: 'Sea', fairuz: 'Teal', olive: 'Olive', berry: 'Berry', violet: 'Violet' },
+  lightDark: 'Light or dark',
   themes: { auto: 'Auto', light: 'Light', dark: 'Dark' },
   find: 'Search',
   findPh: 'Find a task, project or person',

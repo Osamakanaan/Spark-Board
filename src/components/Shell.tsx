@@ -25,10 +25,11 @@ import type { Lang } from '../../shared/types'
 import { fmtLastSeen, isRecentlySeen } from '../lib/format'
 import { anyLayerOpen, useIsPhone, useThumb } from '../lib/hooks'
 import { canPromptInstall, isStandalone, onInstallChange, promptInstall } from '../lib/pwa'
-import { getTheme, setTheme, shownTheme, type Theme } from '../lib/theme'
+import { setTheme, useTheme } from '../lib/theme'
 import { useStore } from '../store'
 import { Seg } from './Seg'
 import { Sheet } from './Sheet'
+import { Looks, ThemeButton, ThemeSeg } from './Themes'
 import { Avatar, everyone, Kbd, Spark, TONE } from './ui'
 
 /** Where you are, as one of the main places. */
@@ -68,23 +69,6 @@ export function LangSeg({ className }: { className?: string }) {
   )
 }
 
-export function ThemeSeg({ className }: { className?: string }) {
-  const { t } = useStore()
-  const [theme, set] = useState<Theme>(getTheme)
-  return (
-    <Seg<Theme>
-      className={className}
-      label={t.theme}
-      value={theme}
-      onChange={(v) => {
-        set(v)
-        setTheme(v)
-      }}
-      options={(['auto', 'light', 'dark'] as Theme[]).map((v) => ({ v, label: t.themes[v] }))}
-    />
-  )
-}
-
 export function useInstall() {
   const [can, setCan] = useState(canPromptInstall)
   useEffect(() => onInstallChange(() => setCan(canPromptInstall())), [])
@@ -99,7 +83,7 @@ function Sidebar({ onSignOut }: { onSignOut: () => void }) {
   const install = useInstall()
   const admin = s.me.role === 'admin'
   const [now, setNow] = useState(() => Date.now())
-  const [theme, setShown] = useState(shownTheme)
+  const { dark } = useTheme()
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 60_000)
     return () => clearInterval(id)
@@ -216,18 +200,9 @@ function Sidebar({ onSignOut }: { onSignOut: () => void }) {
             <GlobeSimple className="icon" />
             <span>{s.lang === 'ar' ? 'English' : 'عربي'}</span>
           </button>
-          <button
-            type="button"
-            className="sbtn"
-            onClick={() => {
-              const next = theme === 'dark' ? 'light' : 'dark'
-              setTheme(next)
-              setShown(next)
-            }}
-            aria-label={`${t.theme}: ${theme === 'dark' ? t.themes.light : t.themes.dark}`}
-            title={theme === 'dark' ? t.themes.light : t.themes.dark}
-          >
-            {theme === 'dark' ? <Sun className="icon" /> : <Moon className="icon" />}
+          <ThemeButton />
+          <button type="button" className="sbtn" onClick={(e) => setTheme(dark ? 'light' : 'dark', e.currentTarget)} aria-label={`${t.lightDark}: ${dark ? t.themes.light : t.themes.dark}`} title={dark ? t.themes.light : t.themes.dark}>
+            {dark ? <Sun className="icon" /> : <Moon className="icon" />}
           </button>
           <button type="button" className="sbtn" onClick={onSignOut} aria-label={t.signOut} title={t.signOut}>
             <SignOut className="icon flip" />
@@ -329,15 +304,14 @@ export function MoreSheet({ onSignOut }: { onSignOut: () => void }) {
           </button>
         </div>
       </div>
-      <div className="g2 keep">
-        <div className="field">
-          <span className="label">{t.language}</span>
-          <LangSeg className="track" />
-        </div>
-        <div className="field">
-          <span className="label">{t.theme}</span>
-          <ThemeSeg className="track" />
-        </div>
+      <div className="field">
+        <span className="label">{t.theme}</span>
+        <Looks strip />
+        <ThemeSeg className="track" />
+      </div>
+      <div className="field">
+        <span className="label">{t.language}</span>
+        <LangSeg className="track" />
       </div>
       <div className="more-f">
         {install && (

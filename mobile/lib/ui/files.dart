@@ -16,6 +16,7 @@ import 'images.dart';
 import 'motion.dart';
 import 'pickers.dart';
 import 'theme.dart';
+import 'themes.dart';
 import 'widgets.dart';
 
 const maxFile = 25 * 1024 * 1024;
@@ -236,7 +237,7 @@ class _ViewerState extends State<_Viewer> {
   Widget build(BuildContext context) {
     final store = context.store, a = widget.images[_at];
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: barsOf(Pal.night).copyWith(systemNavigationBarColor: Colors.black),
+      value: barsOf(darkThemes.values.first).copyWith(systemNavigationBarColor: Colors.black),
       child: Material(
         type: MaterialType.transparency,
         child: Stack(

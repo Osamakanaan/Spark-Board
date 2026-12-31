@@ -143,7 +143,9 @@ Future<Store> openApp(
   FakeBoard board, {
   String lang = 'ar',
   ThemeMode theme = ThemeMode.light,
+  String look = 'spark',
   bool signedIn = true,
+  Directory? keep,
   Size size = const Size(390, 844),
 }) async {
   tester.view
@@ -157,12 +159,13 @@ Future<Store> openApp(
     (call) async => call.method == 'pushState' ? 'off' : null,
   );
   (board.data['boot']['me'] as Json)['lang'] = lang;
-  final store = Store(Api(client: board.client, base: 'http://board.test'), Disk(null));
+  final store = Store(Api(client: board.client, base: 'http://board.test'), Disk(keep));
   addTearDown(store.dispose);
   store.start();
   store
     ..setLang(lang)
-    ..setTheme(theme);
+    ..setTheme(theme)
+    ..setLook(look);
   if (signedIn) await store.signIn('someone@board.test', 'right');
   await tester.pumpWidget(App(store));
   await tester.pump(const Duration(milliseconds: 50));

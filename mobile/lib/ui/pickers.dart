@@ -52,7 +52,7 @@ class OptRow extends StatelessWidget {
           if (on != null)
             Opacity(
               opacity: on! ? 1 : 0,
-              child: const Ico(Ph.checkBold, size: 18, color: accent),
+              child: Ico(Ph.checkBold, size: 18, color: context.pal.accent),
             ),
         ],
       ),
@@ -234,7 +234,7 @@ class _MonthGridState extends State<MonthGrid> {
                             height: 40,
                             margin: const EdgeInsets.all(1),
                             decoration: BoxDecoration(
-                              color: on ? accent : null,
+                              color: on ? p.accent : null,
                               borderRadius: BorderRadius.circular(11),
                               border: day == today && !on ? Border.all(color: p.line2, width: 1.5) : null,
                             ),
@@ -244,7 +244,7 @@ class _MonthGridState extends State<MonthGrid> {
                                 size: 14.5,
                                 w: on || day == today ? 600 : 400,
                                 color: on
-                                    ? Colors.white
+                                    ? p.onAccent
                                     : off
                                     ? p.fg.withValues(alpha: .3)
                                     : d.month != _month.month

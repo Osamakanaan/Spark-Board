@@ -9,13 +9,17 @@ import 'package:spark_board/core/api.dart';
 import 'package:spark_board/core/dates.dart';
 import 'package:spark_board/core/disk.dart';
 import 'package:spark_board/core/store.dart';
+import 'package:spark_board/core/strings.dart';
 import 'package:spark_board/pages/home.dart';
 import 'package:spark_board/pages/login.dart';
 import 'package:spark_board/pages/projects.dart';
 import 'package:spark_board/pages/task.dart';
 import 'package:spark_board/ui/due.dart';
+import 'package:spark_board/ui/motion.dart';
 import 'package:spark_board/ui/page.dart';
 import 'package:spark_board/ui/shell.dart';
+import 'package:spark_board/ui/theme.dart';
+import 'package:spark_board/ui/themes.dart';
 import 'package:spark_board/ui/widgets.dart';
 
 import 'support.dart';
@@ -264,5 +268,49 @@ void main() {
     await tapped('/projects/${store.projects.first.id}');
     expect(find.byType(TaskSheet), findsNothing);
     expect(find.byType(ProjectPage), findsOneWidget);
+  });
+
+  testWidgets('a theme is picked on the account page, and is there again the next time', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('spark');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final board = FakeBoard();
+    final store = await openApp(tester, board, lang: 'en', keep: dir), t = store.t;
+    Pal shown() => tester.element(find.byType(HeadTools).first).pal;
+    CustomPainter? before() => tester.widget<CustomPaint>(find.descendant(of: find.byType(Reveal), matching: find.byType(CustomPaint)).first).foregroundPainter;
+    expect(shown().look, 'spark');
+    store.go(const Spot(Place.account));
+    await settle(tester);
+
+    await tester.tap(find.text(t.look('sea')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // The new one opens over a picture of the old one, which is then thrown away.
+    expect(shown().look, 'sea');
+    expect(before(), isNotNull);
+    await settle(tester);
+    expect(before(), isNull);
+
+    await press(tester, t.themeDark);
+    expect((shown().look, shown().dark), ('sea', true));
+
+    final next = Store(Api(client: board.client, base: 'http://board.test'), Disk(dir))..start();
+    addTearDown(next.dispose);
+    expect((next.look, next.theme), ('sea', ThemeMode.dark));
+    // A theme that a later version took away.
+    next.look = 'gone';
+    await tester.pumpWidget(App(next, key: UniqueKey()));
+    await settle(tester);
+    expect(shown().look, 'spark');
+  });
+
+  test('every theme has a light and a dark side, and a name of its own in both languages', () {
+    expect(darkThemes.keys, lightThemes.keys);
+    for (final MapEntry(:key, :value) in {...lightThemes}.entries) {
+      expect((value.look, value.dark, darkThemes[key]!.look, darkThemes[key]!.dark), (key, false, key, true));
+      expect(value.flat, key == 'classic');
+    }
+    for (final t in [S.arabic, S.en]) {
+      expect({for (final x in lightThemes.keys) t.look(x)}, hasLength(lightThemes.length));
+    }
   });
 }

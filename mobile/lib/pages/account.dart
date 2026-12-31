@@ -4,6 +4,7 @@ import '../core/api.dart';
 import '../core/store.dart';
 import '../core/text.dart';
 import '../ui/icons.dart';
+import '../ui/looks.dart';
 import '../ui/motion.dart';
 import '../ui/page.dart';
 import '../ui/photo.dart';
@@ -21,24 +22,6 @@ class LangSeg extends StatelessWidget {
     options: const [(v: 'ar', label: 'عربي', icon: null, n: null), (v: 'en', label: 'English', icon: null, n: null)],
     onChange: context.storeNow.setLang,
   );
-}
-
-class ThemeSeg extends StatelessWidget {
-  const ThemeSeg({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final store = context.store, t = store.t;
-    return Seg<ThemeMode>(
-      track: true,
-      value: store.theme,
-      options: [
-        (v: ThemeMode.system, label: t.themeAuto, icon: null, n: null),
-        (v: ThemeMode.light, label: t.themeLight, icon: null, n: null),
-        (v: ThemeMode.dark, label: t.themeDark, icon: null, n: null),
-      ],
-      onChange: store.setTheme,
-    );
-  }
 }
 
 class AccountPage extends StatefulWidget {
@@ -61,7 +44,7 @@ class _AccountPageState extends State<AccountPage> {
           1,
           child: Surface(
             color: p.side,
-            wash: [Wash(accent.withValues(alpha: .26), const Offset(.5, 0), const Size(1.1, .9), .78)],
+            wash: [Wash(p.sideGlow.withValues(alpha: .26), const Offset(.5, 0), const Size(1.1, .9), .78)],
             padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -77,7 +60,7 @@ class _AccountPageState extends State<AccountPage> {
                         spacing: 4,
                         children: [
                           Txt(me.name, size: 24, w: 500, head: true, height: 1.3, own: true, color: Colors.white),
-                          Txt(isolate(me.email), size: 14, color: Pal.sideMuted),
+                          Txt(isolate(me.email), size: 14, color: p.sideMuted),
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Pill(t.roleOf(me.admin), bg: p.side3, fg: Colors.white),
@@ -109,7 +92,7 @@ class _AccountPageState extends State<AccountPage> {
                       ),
                     ),
                     if (me.photo != null)
-                      Sq(Ph.trash, label: t.removePhoto, bg: p.side2, fg: Pal.sideFg2, radius: 12, onTap: _sending ? null : () => removePhoto(store, me.id)),
+                      Sq(Ph.trash, label: t.removePhoto, bg: p.side2, fg: p.sideFg2, radius: 12, onTap: _sending ? null : () => removePhoto(store, me.id)),
                   ],
                 ),
               ],
@@ -119,12 +102,26 @@ class _AccountPageState extends State<AccountPage> {
         Rise(
           2,
           child: Panel(
+            gap: 16,
+            children: [
+              Row(
+                spacing: 16,
+                children: [
+                  Txt(t.theme, size: 21, w: 500, head: true, height: 1.3),
+                  const Expanded(child: ThemeSeg()),
+                ],
+              ),
+              const Looks(),
+            ],
+          ),
+        ),
+        Rise(
+          3,
+          child: Panel(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             gap: 0,
             children: [
               _Setting(t.language, wide: const LangSeg()),
-              const _Rule(),
-              _Setting(t.theme, wide: const ThemeSeg()),
               const _Notifications(),
               const _Rule(),
               const _Password(),
@@ -132,7 +129,7 @@ class _AccountPageState extends State<AccountPage> {
           ),
         ),
         Rise(
-          3,
+          4,
           child: Row(
             children: [
               Btn(t.signOut, icon: Ph.signOut, onTap: store.signOut),

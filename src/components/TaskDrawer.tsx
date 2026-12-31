@@ -1,5 +1,5 @@
 import { ArrowUp, Check, FolderSimple, Plus, Trash, WarningCircle } from '@phosphor-icons/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { TaskDetail, TaskStatus } from '../../shared/types'
 import { api, errCode } from '../lib/api'
@@ -55,12 +55,15 @@ export function TaskDrawer({ id }: { id: string }) {
     setFull(next)
     s.putTask(next)
   }
+  /** Says whether it was saved. */
   const call = async (path: string, init: { method?: string; body?: unknown }) => {
     try {
       const r = await api<{ task: TaskDetail }>(path, init)
       apply(r.task)
+      return true
     } catch (e) {
       s.toast(t.errors[errCode(e)])
+      return false
     }
   }
   const patch = (body: Record<string, unknown>) => call(`/tasks/${id}`, { method: 'PATCH', body })
@@ -76,19 +79,27 @@ export function TaskDrawer({ id }: { id: string }) {
       setBusyFile(null)
     }
   }
-  const addStep = () => {
+  // What was typed comes back when it could not be saved, if the same task is still open.
+  const shownId = useRef(id)
+  shownId.current = id
+  const addStep = async () => {
     const v = step.trim()
     if (!v) return
     setStep('')
-    call(`/tasks/${id}/checklist`, { body: { text: v } })
+    if (!(await call(`/tasks/${id}/checklist`, { body: { text: v } })) && shownId.current === id) setStep((now) => now || v)
   }
-  const sendComment = () => {
+  /** Ticked right away; the server's answer replaces it, and a step that was not saved goes back. */
+  const tick = async (stepId: string, done: boolean) => {
+    const mark = (on: boolean) => setFull((f) => f && { ...f, checklist: f.checklist.map((x) => (x.id === stepId ? { ...x, done: on } : x)) })
+    mark(done)
+    if (!(await call(`/checklist/${stepId}`, { method: 'PATCH', body: { done } }))) mark(!done)
+  }
+  const sendComment = async () => {
     const v = comment.trim()
     if (!v) return
     setComment('')
-    call(`/tasks/${id}/comments`, { body: { body: v } }).then(() =>
-      setTimeout(() => document.querySelector('.log')?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 40),
-    )
+    if (await call(`/tasks/${id}/comments`, { body: { body: v } })) setTimeout(() => document.querySelector('.log')?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 40)
+    else if (shownId.current === id) setComment((now) => now || v)
   }
 
   if (!tk)
@@ -242,15 +253,7 @@ export function TaskDrawer({ id }: { id: string }) {
           steps.map((c) => (
             <div className="step" key={c.id}>
               <label className="check">
-                <input
-                  type="checkbox"
-                  checked={c.done}
-                  onChange={(e) => {
-                    // Tick right away; the server's answer replaces it.
-                    setFull({ ...more, checklist: more.checklist.map((x) => (x.id === c.id ? { ...x, done: e.target.checked } : x)) })
-                    call(`/checklist/${c.id}`, { method: 'PATCH', body: { done: e.target.checked } })
-                  }}
-                />
+                <input type="checkbox" checked={c.done} onChange={(e) => tick(c.id, e.target.checked)} />
                 <span className="cbx">
                   <svg viewBox="0 0 16 16" aria-hidden="true">
                     <path d="M3 8.5l3.2 3L13 4.5" strokeLinecap="round" strokeLinejoin="round" />

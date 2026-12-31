@@ -98,7 +98,7 @@ class Btn extends StatelessWidget {
     final p = context.pal;
     final (bg, fg) = switch (kind) {
       Kind.plain => (p.card, p.fg),
-      Kind.accent => (accent, Colors.white),
+      Kind.accent => (p.accent, p.onAccent),
       Kind.dark => (p.fg, p.frame),
       Kind.red => (late_, Colors.white),
       Kind.soft => (p.card2, p.fg),
@@ -534,10 +534,9 @@ class LateChip extends StatelessWidget {
 
 /// Progress in pieces, one per task while they fit: done, then late, then what is left.
 class Pieces extends StatelessWidget {
-  const Pieces({super.key, required this.done, this.late = 0, required this.total, this.track, this.color = accent, this.after = 140});
+  const Pieces({super.key, required this.done, this.late = 0, required this.total, this.track, this.color, this.after = 140});
   final int done, late, total;
-  final Color? track;
-  final Color color;
+  final Color? track, color;
   final double after;
 
   @override
@@ -546,7 +545,7 @@ class Pieces extends StatelessWidget {
     int part(int x) => total == 0 || x == 0 ? 0 : max(1, (x / total * n).round());
     final on = total > 0 && done >= total ? n : min(part(done), n - 1);
     final red = min(part(late), n - on);
-    final rest = track ?? context.pal.card3;
+    final rest = track ?? context.pal.card3, done_ = color ?? context.pal.accent;
     return ExcludeSemantics(
       child: Row(
         spacing: 5,
@@ -568,7 +567,7 @@ class Pieces extends StatelessWidget {
                               alignment: AlignmentDirectional.centerStart,
                               widthFactor: t.clamp(0.0, 1.0),
                               child: DecoratedBox(
-                                decoration: BoxDecoration(color: k < on ? color : late_, borderRadius: BorderRadius.circular(99)),
+                                decoration: BoxDecoration(color: k < on ? done_ : late_, borderRadius: BorderRadius.circular(99)),
                               ),
                             ),
                           ),
@@ -596,7 +595,7 @@ class Progress extends StatelessWidget {
         ],
       ),
       const SizedBox(height: 9),
-      Pieces(done: p.doneCount, late: p.done ? 0 : p.lateCount, total: p.taskCount, color: p.done ? ok : accent),
+      Pieces(done: p.doneCount, late: p.done ? 0 : p.lateCount, total: p.taskCount, color: p.done ? ok : null),
     ],
   );
 }
@@ -612,7 +611,7 @@ class Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: padding,
-    decoration: BoxDecoration(color: context.pal.card, borderRadius: BorderRadius.circular(20)),
+    decoration: BoxDecoration(color: context.pal.card, borderRadius: BorderRadius.circular(context.pal.corner)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: gap, children: children),
   );
 }
@@ -780,7 +779,7 @@ class Flash extends StatelessWidget {
           borderRadius: BorderRadius.circular(radius),
           boxShadow: [
             BoxShadow(
-              color: accent.withValues(alpha: t < .3 ? 1 : 1 - (t - .3) / .7),
+              color: context.pal.accent.withValues(alpha: t < .3 ? 1 : 1 - (t - .3) / .7),
               spreadRadius: 3 * min(1, t / .3),
             ),
           ],
@@ -926,14 +925,14 @@ class Toggle extends StatelessWidget {
         width: 52,
         height: 32,
         padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: on ? accent : context.pal.line2, borderRadius: BorderRadius.circular(99)),
+        decoration: BoxDecoration(color: on ? context.pal.accent : context.pal.line2, borderRadius: BorderRadius.circular(99)),
         child: AnimatedAlign(
           duration: const Duration(milliseconds: 300),
           curve: spring,
           alignment: on ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-          child: const DecoratedBox(
-            decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            child: SizedBox.square(dimension: 24),
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: on ? context.pal.onAccent : Colors.white, shape: BoxShape.circle),
+            child: const SizedBox.square(dimension: 24),
           ),
         ),
       ),
@@ -1157,7 +1156,7 @@ class _BoxedState extends State<Boxed> {
               color: widget.bad
                   ? late_
                   : on
-                  ? accent
+                  ? p.accent
                   : (widget.line ? p.line2 : Colors.transparent),
               width: widget.bad ? 1.5 : 1,
             ),

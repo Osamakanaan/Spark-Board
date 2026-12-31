@@ -251,7 +251,7 @@ class _TaskSheetState extends State<TaskSheet> {
                             padding: const EdgeInsets.symmetric(vertical: 11),
                           ),
                         ),
-                        if (typed) Sq(Ph.arrowUpBold, label: t.send, size: 38, radius: 11, bg: accent, fg: Colors.white, onTap: _sending ? null : _send),
+                        if (typed) Sq(Ph.arrowUpBold, label: t.send, size: 38, radius: 11, bg: p.accent, fg: p.onAccent, onTap: _sending ? null : _send),
                       ],
                     ),
                   ),

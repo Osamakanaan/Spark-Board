@@ -61,6 +61,18 @@ class S {
   String get themeLight => _('فاتح', 'Light');
   String get themeDark => _('داكن', 'Dark');
 
+  /// A theme's name.
+  String look(String x) => switch (x) {
+    'classic' => _('كلاسيكي', 'Classic'),
+    'ink' => _('حبر', 'Ink'),
+    'sea' => _('بحر', 'Sea'),
+    'fairuz' => _('فيروز', 'Teal'),
+    'olive' => _('زيتون', 'Olive'),
+    'berry' => _('توت', 'Berry'),
+    'violet' => _('بنفسج', 'Violet'),
+    _ => _('سبارك', 'Spark'),
+  };
+
   // search
   String get find => _('ابحث', 'Search');
   String get findPh => _('ابحث عن مهمة أو مشروع أو شخص', 'Find a task, project or person');

@@ -204,7 +204,10 @@ class PageHead extends StatelessWidget {
           if (lead != null) ...[lead!, const SizedBox(width: 12)],
           Expanded(child: Txt(title, size: 28, w: 500, head: true, height: 1.35, lines: 1, own: true)),
           const SizedBox(width: 10),
-          if (action != null) ...[Sq(Ph.plusBold, label: action!.label, onTap: action!.run, bg: accent, fg: Colors.white), const SizedBox(width: 10)],
+          if (action != null) ...[
+            Sq(Ph.plusBold, label: action!.label, onTap: action!.run, bg: context.pal.accent, fg: context.pal.onAccent),
+            const SizedBox(width: 10),
+          ],
           if (beside != null) ...beside! else const HeadTools(),
         ],
       ),

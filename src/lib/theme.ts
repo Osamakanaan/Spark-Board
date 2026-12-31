@@ -1,37 +1,102 @@
+import { useSyncExternalStore } from 'react'
+import { reducedMotion } from './hooks'
+
+/** Light or dark, or whatever the device uses. */
 export type Theme = 'auto' | 'light' | 'dark'
+/** The themes, in the order the picker shows them. Their colours are in themes.css, their names in i18n.ts. */
+export const LOOKS = ['spark', 'classic', 'ink', 'sea', 'fairuz', 'olive', 'berry', 'violet'] as const
+export type Look = (typeof LOOKS)[number]
 
-const KEY = 'sb-theme'
-const system = () => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-
-export function getTheme(): Theme {
+/** Both choices stay in this browser. index.html reads them too, before the first paint. */
+const THEME = 'sb-theme'
+const LOOK = 'sb-look'
+const read = (key: string) => {
   try {
-    const v = localStorage.getItem(KEY)
-    if (v === 'light' || v === 'dark') return v
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+const write = (key: string, v: string | null) => {
+  try {
+    if (v === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, v)
   } catch {}
-  return 'auto'
 }
 
-/** What is on screen now. */
-export const shownTheme = (): 'light' | 'dark' => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
-
-/** index.html does the same before the first paint. */
-export function applyTheme(theme: Theme = getTheme()) {
-  const now = theme === 'auto' ? system() : theme
-  document.documentElement.dataset.theme = now
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', now === 'dark' ? '#1c1716' : '#f6efeb')
+const media = matchMedia('(prefers-color-scheme: dark)')
+const theme = (): Theme => {
+  const v = read(THEME)
+  return v === 'light' || v === 'dark' ? v : 'auto'
 }
+const look = (): Look => LOOKS.find((x) => x === read(LOOK)) ?? LOOKS[0]
 
-export function setTheme(theme: Theme) {
-  try {
-    if (theme === 'auto') localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, theme)
-  } catch {}
+type Shown = { theme: Theme; look: Look; dark: boolean }
+const now = (): Shown => {
+  const t = theme()
+  return { theme: t, look: look(), dark: t === 'auto' ? media.matches : t === 'dark' }
+}
+let shown = now()
+const listeners = new Set<() => void>()
+
+export function applyTheme() {
+  shown = now()
   const root = document.documentElement
-  root.classList.add('theming')
-  applyTheme(theme)
-  setTimeout(() => root.classList.remove('theming'), 350)
+  root.dataset.look = shown.look
+  root.dataset.theme = shown.dark ? 'dark' : 'light'
+  // The phone's own bar takes the colour of the page under it.
+  const color = getComputedStyle(root).getPropertyValue('--frame').trim()
+  if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
+  listeners.forEach((f) => f())
+}
+
+/** What is chosen and what is on screen, kept up to date. */
+export const useTheme = () =>
+  useSyncExternalStore(
+    (f) => {
+      listeners.add(f)
+      return () => listeners.delete(f)
+    },
+    () => shown,
+  )
+
+/** The new look opens as a circle from where it was chosen; where that is not possible it fades in. */
+function change(from?: Element) {
+  const root = document.documentElement
+  const doc = document as Document & { startViewTransition?: (f: () => void) => { ready: Promise<void>; finished: Promise<void> } }
+  const box = from?.getBoundingClientRect()
+  if (!box || !doc.startViewTransition || reducedMotion()) {
+    root.classList.add('theming')
+    applyTheme()
+    setTimeout(() => root.classList.remove('theming'), 350)
+    return
+  }
+  const x = box.left + box.width / 2
+  const y = box.top + box.height / 2
+  const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+  root.classList.add('opening')
+  const t = doc.startViewTransition(applyTheme)
+  t.ready
+    .then(() => {
+      root.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+        { duration: 460, easing: 'cubic-bezier(.4,.1,.3,1)', pseudoElement: '::view-transition-new(root)' },
+      )
+    })
+    .catch(() => {})
+  t.finished.catch(() => {}).then(() => root.classList.remove('opening'))
+}
+
+export function setTheme(v: Theme, from?: Element) {
+  write(THEME, v === 'auto' ? null : v)
+  change(from)
+}
+
+export function setLook(v: Look, from?: Element) {
+  write(LOOK, v === LOOKS[0] ? null : v)
+  change(from)
 }
 
 export function watchSystemTheme() {
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => getTheme() === 'auto' && applyTheme('auto'))
+  media.addEventListener('change', () => shown.theme === 'auto' && change())
 }

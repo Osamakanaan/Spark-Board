@@ -72,7 +72,7 @@ class _LoginPageState extends State<LoginPage> {
                       child: Surface(
                         color: p.side,
                         radius: 22,
-                        wash: [Wash(accent.withValues(alpha: .34), const Offset(1, 1), const Size(1.2, .8), .74)],
+                        wash: [Wash(p.sideGlow.withValues(alpha: .34), const Offset(1, 1), const Size(1.2, .8), .74)],
                         padding: const EdgeInsets.all(22),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,7 +80,7 @@ class _LoginPageState extends State<LoginPage> {
                             Row(
                               spacing: 12,
                               children: [
-                                const Spark(),
+                                Spark(color: p.sideAccent),
                                 Txt(t.brand, size: 22, w: 600, head: true, color: Colors.white),
                               ],
                             ),
@@ -100,9 +100,9 @@ class _LoginPageState extends State<LoginPage> {
                                         ),
                                         child: Container(
                                           height: 46,
-                                          decoration: BoxDecoration(color: k == 0 ? accent : p.side2, borderRadius: BorderRadius.circular(99)),
+                                          decoration: BoxDecoration(color: k == 0 ? p.sideAccent : p.side2, borderRadius: BorderRadius.circular(99)),
                                           child: Center(
-                                            child: Txt('${fromDay(addDays(store.today, k)).day}', size: 18, w: 500, color: k == 0 ? Colors.white : Pal.sideFg2),
+                                            child: Txt('${fromDay(addDays(store.today, k)).day}', size: 18, w: 500, color: k == 0 ? p.sideOnAccent : p.sideFg2),
                                           ),
                                         ),
                                       ),
@@ -189,9 +189,9 @@ class _LoginPageState extends State<LoginPage> {
                                     onTap: _busy ? null : _send,
                                     child: Container(
                                       height: 52,
-                                      decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(14)),
+                                      decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(14)),
                                       child: Center(
-                                        child: _busy ? const Sparkling(size: 26, color: Colors.white) : Txt(t.signIn, size: 16, w: 600, color: Colors.white),
+                                        child: _busy ? Sparkling(size: 26, color: p.onAccent) : Txt(t.signIn, size: 16, w: 600, color: p.onAccent),
                                       ),
                                     ),
                                   ),

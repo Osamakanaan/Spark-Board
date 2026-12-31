@@ -12,7 +12,7 @@ export function Seg<T extends string>({
 }: {
   value: T
   options: { v: T; label: string; icon?: ReactNode }[]
-  onChange: (v: T) => void
+  onChange: (v: T, from: HTMLElement) => void
   label: string
   className?: string
 }) {
@@ -23,7 +23,7 @@ export function Seg<T extends string>({
     <div className={`seg ${className}`} ref={ref} role="group" aria-label={label}>
       <span className="thumb" />
       {options.map((o) => (
-        <button key={o.v} type="button" aria-pressed={o.v === value} onClick={() => onChange(o.v)}>
+        <button key={o.v} type="button" aria-pressed={o.v === value} onClick={(e) => onChange(o.v, e.currentTarget)}>
           {o.icon}
           {o.label}
         </button>

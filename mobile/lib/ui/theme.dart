@@ -7,8 +7,7 @@ import '../core/models.dart';
 import '../core/native.dart';
 import '../core/text.dart';
 
-/// The colours of the web app (src/styles.css, "tokens"). These stay the same in light and dark.
-const accent = Color(0xffff7a1a);
+/// These stay the same in every theme.
 const late_ = Color(0xffee3d48);
 const soon = Color(0xffe88a00);
 const ok = Color(0xff17a067);
@@ -19,11 +18,18 @@ const violet = Color(0xff8a63f0);
 Color solid(Tone t) =>
     const [blue, Color(0xffe2508f), Color(0xff22b07a), Color(0xffff8a2a), violet, Color(0xff1fa7b8), Color(0xffe8b400), Color(0xff8a8a93)][t.index];
 
-/// The colours that change between light and dark.
+/// One side of a theme, light or dark. All of them are in themes.dart, which is written from the web app's colours.
 class Pal extends ThemeExtension<Pal> {
-  const Pal._(this.dark, this._c);
+  const Pal(this.look, this._c, {this.dark = false, this.flat = false});
 
+  /// The theme's name: 'spark', 'classic', …
+  final String look;
   final bool dark;
+
+  /// Plain colours, without grain and washes: Classic, the look Spark Board started with.
+  final bool flat;
+
+  /// In the order of ROWS in scripts/themes.ts.
   final List<Color> _c;
 
   Color get frame => _c[0];
@@ -36,107 +42,52 @@ class Pal extends ThemeExtension<Pal> {
   Color get fg2 => _c[7];
   Color get muted => _c[8];
   Color get faint => _c[9];
+
+  /// The dark surfaces (the bar, the card with the closest deadline, the account card), and what is written on them.
   Color get side => _c[10];
   Color get side2 => _c[11];
   Color get side3 => _c[12];
-  Color get accentSoft => _c[13];
-  Color get accentInk => _c[14];
-  Color get lateSoft => _c[15];
-  Color get lateInk => _c[16];
-  Color get soonSoft => _c[17];
-  Color get soonInk => _c[18];
-  Color get okSoft => _c[19];
-  Color get okInk => _c[20];
+  Color get sideFg2 => _c[13];
+  Color get sideMuted => _c[14];
 
-  /// The bar at the bottom, and its buttons.
-  Color get bar => _c[21];
-  Color get bar2 => _c[22];
+  /// The theme's own colour, and what is written on it.
+  Color get accent => _c[15];
+  Color get onAccent => _c[16];
+  Color get accentSoft => _c[17];
+  Color get accentInk => _c[18];
+
+  /// The same on the dark surfaces, and on a patch of [fg].
+  Color get sideAccent => _c[19];
+  Color get sideOnAccent => _c[20];
+  Color get fgAccent => _c[21];
+
+  /// The light that lies on the big surfaces, and on the dark ones.
+  Color get glow => _c[22];
+  Color get sideGlow => _c[23];
+
+  Color get lateSoft => _c[24];
+  Color get lateInk => _c[25];
+  Color get soonSoft => _c[26];
+  Color get soonInk => _c[27];
+  Color get okSoft => _c[28];
+  Color get okInk => _c[29];
 
   /// A category's pastel background and the ink on it.
-  Color soft(Tone t) => _c[23 + t.index * 2];
-  Color ink(Tone t) => _c[24 + t.index * 2];
+  Color soft(Tone t) => _c[30 + t.index * 2];
+  Color ink(Tone t) => _c[31 + t.index * 2];
 
-  // The same on both: the charcoal card is dark either way.
-  static const sideFg2 = Color(0xffd9d9de), sideMuted = Color(0xff9b9ba5);
+  /// The bar at the bottom.
+  Color get bar => dark ? side2 : side;
 
-  static const light = Pal._(false, [
-    Color(0xfff5f5f6),
-    Color(0xffffffff),
-    Color(0xfff2f2f4),
-    Color(0xffe9e9ed),
-    Color(0xffe8e8eb),
-    Color(0xffd8d8de), //
-    Color(0xff141416),
-    Color(0xff3d3d44),
-    Color(0xff6e6e78),
-    Color(0xffa9a9b3), //
-    Color(0xff1c1c1f), Color(0xff28282c), Color(0xff36363c), //
-    Color(0xfffff1e6),
-    Color(0xffb4500a),
-    Color(0xfffdecee),
-    Color(0xffb3212c), //
-    Color(0xfffff4df),
-    Color(0xff90550a),
-    Color(0xffe4f6ed),
-    Color(0xff0f7247), //
-    Color(0xff1c1c1f), Color(0xff28282c), //
-    Color(0xffe7efff),
-    Color(0xff2e5bc9),
-    Color(0xfffde9f2),
-    Color(0xffbf2e70),
-    Color(0xffe3f6ec),
-    Color(0xff167f52), //
-    Color(0xfffff0e3),
-    Color(0xffc25705),
-    Color(0xfff0eaff),
-    Color(0xff6842d4),
-    Color(0xffe2f5f7),
-    Color(0xff127c89), //
-    Color(0xfffff6d6), Color(0xff866700), Color(0xffefeff2), Color(0xff56565f),
-  ]);
-
-  static const night = Pal._(true, [
-    Color(0xff131316),
-    Color(0xff1b1b1f),
-    Color(0xff232328),
-    Color(0xff2c2c32),
-    Color(0xff29292f),
-    Color(0xff3a3a43), //
-    Color(0xfff3f3f5),
-    Color(0xffc8c8cf),
-    Color(0xff9a9aa5),
-    Color(0xff62626d), //
-    Color(0xff1b1b1f), Color(0xff26262b), Color(0xff34343b), //
-    Color(0xff38220f),
-    Color(0xffffae70),
-    Color(0xff3a161a),
-    Color(0xffff8c94), //
-    Color(0xff38290e),
-    Color(0xffffc266),
-    Color(0xff10301f),
-    Color(0xff6fe0a8), //
-    Color(0xff26262b), Color(0xff34343b), //
-    Color(0xff1b2640),
-    Color(0xff93b2ff),
-    Color(0xff391a29),
-    Color(0xffff92c2),
-    Color(0xff132d21),
-    Color(0xff72dcab), //
-    Color(0xff382313),
-    Color(0xffffad6e),
-    Color(0xff261e44),
-    Color(0xffb9a3ff),
-    Color(0xff112f38),
-    Color(0xff72d6e2), //
-    Color(0xff342b0c), Color(0xfff2cf5b), Color(0xff2b2b31), Color(0xffb4b4bd),
-  ]);
+  /// The corners of the white cards.
+  double get corner => flat ? 18 : 20;
 
   @override
   Pal copyWith() => this;
 
+  /// A theme changes at once, under a picture of the old one: see Reveal.
   @override
-  Pal lerp(Pal? other, double t) =>
-      other == null || t == 0 ? this : Pal._(t < .5 ? dark : other.dark, [for (var i = 0; i < _c.length; i++) Color.lerp(_c[i], other._c[i], t)!]);
+  Pal lerp(Pal? other, double t) => t < .5 ? this : other ?? this;
 }
 
 extension Look on BuildContext {
@@ -147,14 +98,19 @@ extension Look on BuildContext {
   bool get still => MediaQuery.disableAnimationsOf(this);
 }
 
-ThemeData themeOf(Pal p, bool ar) {
-  final base = ThemeData(
+final _themes = <(Pal, bool), ThemeData>{};
+
+ThemeData themeOf(Pal p, bool ar) => _themes[(p, ar)] ??= _themeOf(p, ar);
+
+ThemeData _themeOf(Pal p, bool ar) {
+  return ThemeData(
     useMaterial3: true,
     brightness: p.dark ? Brightness.dark : Brightness.light,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: accent,
+      seedColor: p.accent,
       brightness: p.dark ? Brightness.dark : Brightness.light,
-      primary: accent,
+      primary: p.accent,
+      onPrimary: p.onAccent,
       surface: p.card,
       onSurface: p.fg,
     ),
@@ -164,10 +120,9 @@ ThemeData themeOf(Pal p, bool ar) {
     highlightColor: Colors.transparent,
     fontFamily: ar ? 'Thmanyah' : 'Inter',
     fontFamilyFallback: [ar ? 'Inter' : 'Thmanyah'],
-    textSelectionTheme: TextSelectionThemeData(cursorColor: accent, selectionColor: accent.withValues(alpha: .28), selectionHandleColor: accent),
+    textSelectionTheme: TextSelectionThemeData(cursorColor: p.accent, selectionColor: p.accent.withValues(alpha: .28), selectionHandleColor: p.accent),
     extensions: [p],
   );
-  return base;
 }
 
 /// Clear bars above and below the app, with icons that can be read on it. Before Android 10 the app ends above the
@@ -292,7 +247,7 @@ class Wash {
   }
 }
 
-/// A big surface: its colour, a very light wash, and grain.
+/// A big surface: its colour, a very light wash, and grain. In a flat theme only its colour.
 class Surface extends StatelessWidget {
   const Surface({super.key, required this.color, this.wash = const [], this.radius = 20, this.grain = true, this.padding, this.child});
 
@@ -304,10 +259,26 @@ class Surface extends StatelessWidget {
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: _SurfacePainter(color, wash, radius, grain, context.rtl),
-    child: padding == null ? child : Padding(padding: padding!, child: child),
-  );
+  Widget build(BuildContext context) {
+    final flat = context.pal.flat;
+    return CustomPaint(
+      painter: _SurfacePainter(color, flat ? const [] : wash, radius, grain && !flat, context.rtl),
+      child: padding == null ? child : Padding(padding: padding!, child: child),
+    );
+  }
+}
+
+void paintSurface(Canvas canvas, Rect at, Color color, List<Wash> wash, {required double radius, required bool grain, bool rtl = false}) {
+  final box = RRect.fromRectAndRadius(Offset.zero & at.size, Radius.circular(radius));
+  canvas
+    ..save()
+    ..translate(at.left, at.top)
+    ..drawRRect(box, Paint()..color = color);
+  for (final w in wash) {
+    canvas.drawRRect(box, w.paint(at.size, rtl));
+  }
+  if (grain && Grain.shader != null) canvas.drawRRect(box, Paint()..shader = Grain.shader);
+  canvas.restore();
 }
 
 class _SurfacePainter extends CustomPainter {
@@ -318,19 +289,13 @@ class _SurfacePainter extends CustomPainter {
   final bool grain, rtl;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final box = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius));
-    canvas.drawRRect(box, Paint()..color = color);
-    for (final w in wash) {
-      canvas.drawRRect(box, w.paint(size, rtl));
-    }
-    if (grain && Grain.shader != null) canvas.drawRRect(box, Paint()..shader = Grain.shader);
-  }
+  void paint(Canvas canvas, Size size) => paintSurface(canvas, Offset.zero & size, color, wash, radius: radius, grain: grain, rtl: rtl);
 
   @override
   bool shouldRepaint(_SurfacePainter old) =>
       old.color != color ||
       old.radius != radius ||
+      old.grain != grain ||
       old.rtl != rtl ||
       old.wash.length != wash.length ||
       (wash.isNotEmpty && old.wash.first.color != wash.first.color);

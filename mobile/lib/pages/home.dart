@@ -237,7 +237,7 @@ class _Focus extends StatelessWidget {
       onTap: () => store.go(Spot(Place.project, project: project.id)),
       child: Surface(
         color: p.side,
-        wash: [Wash(accent.withValues(alpha: .2), const Offset(1, 0), const Size(.95, 1.2), .72)],
+        wash: [Wash(p.sideGlow.withValues(alpha: .2), const Offset(1, 0), const Size(.95, 1.2), .72)],
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -251,7 +251,7 @@ class _Focus extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Txt(t.focus, size: 14, color: Pal.sideMuted),
+                      Txt(t.focus, size: 14, color: p.sideMuted),
                       const SizedBox(height: 4),
                       Txt(project.name, size: 23, w: 500, head: true, height: 1.35, own: true, color: Colors.white),
                     ],
@@ -263,15 +263,15 @@ class _Focus extends StatelessWidget {
                   decoration: BoxDecoration(color: p.side2, borderRadius: BorderRadius.circular(16)),
                   child: Column(
                     children: [
-                      CountUp(left, build_: (n) => Txt('$n', size: 32, w: 600, height: 1.1, color: accent)),
-                      Txt(t.leftWord(left), size: 12.5, color: Pal.sideFg2, lines: 1),
+                      CountUp(left, build_: (n) => Txt('$n', size: 32, w: 600, height: 1.1, color: p.sideAccent)),
+                      Txt(t.leftWord(left), size: 12.5, color: p.sideFg2, lines: 1),
                     ],
                   ),
                 ),
               ],
             ),
             if (next.isEmpty)
-              Txt(project.taskCount > 0 ? t.focusDone : t.focusNone, color: Pal.sideFg2)
+              Txt(project.taskCount > 0 ? t.focusDone : t.focusNone, color: p.sideFg2)
             else
               Column(
                 spacing: 6,
@@ -288,7 +288,7 @@ class _Focus extends StatelessWidget {
                           children: [
                             Dot(solid(store.toneOf(x)), size: 9),
                             Expanded(child: Txt(x.title, size: 14.5, color: Colors.white, lines: 1, own: true)),
-                            _when(store, x),
+                            _when(p, store, x),
                           ],
                         ),
                       ),
@@ -298,11 +298,11 @@ class _Focus extends StatelessWidget {
             Column(
               spacing: 9,
               children: [
-                Pieces(done: project.doneCount, late: project.lateCount, total: project.taskCount, track: p.side3),
+                Pieces(done: project.doneCount, late: project.lateCount, total: project.taskCount, track: p.side3, color: p.sideAccent),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Txt(t.tasksDone(project.doneCount, project.taskCount), size: 14, color: Pal.sideMuted),
+                    Txt(t.tasksDone(project.doneCount, project.taskCount), size: 14, color: p.sideMuted),
                     Txt('${project.percent}%', size: 14, w: 600, color: Colors.white, ltr: true),
                   ],
                 ),
@@ -321,12 +321,12 @@ class _Focus extends StatelessWidget {
     );
   }
 
-  Widget _when(Store store, Task x) {
+  Widget _when(Pal p, Store store, Task x) {
     final t = store.t, s = dueState(x.due, false, store.today);
     final (text, color) = switch (s.kind) {
       Due.late => (t.dLate(s.days), const Color(0xffff8189)),
       Due.today => (t.dToday, const Color(0xffffb84d)),
-      _ => (s.days == 1 ? t.dTom : t.shortDay(x.due), Pal.sideMuted),
+      _ => (s.days == 1 ? t.dTom : t.shortDay(x.due), p.sideMuted),
     };
     return Txt(text, size: 13, color: color, lines: 1);
   }
@@ -493,7 +493,7 @@ class _Chart extends StatelessWidget {
                                           heightFactor: (x.n / most * v).clamp(0.0, 1.0),
                                           widthFactor: 1,
                                           child: DecoratedBox(
-                                            decoration: BoxDecoration(color: k == 6 ? accent : p.faint, borderRadius: BorderRadius.circular(12)),
+                                            decoration: BoxDecoration(color: k == 6 ? p.accent : p.faint, borderRadius: BorderRadius.circular(12)),
                                           ),
                                         ),
                                       ),

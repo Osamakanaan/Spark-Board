@@ -346,7 +346,7 @@ class _ProjectPageState extends State<ProjectPage> {
             child: Row(
               children: [
                 Expanded(child: Txt(t.pTasks, size: 23, w: 500, head: true)),
-                Sq(Ph.plusBold, label: t.newTask, bg: accent, fg: Colors.white, onTap: () => openNewTask(context, fresh)),
+                Sq(Ph.plusBold, label: t.newTask, bg: p.accent, fg: p.onAccent, onTap: () => openNewTask(context, fresh)),
               ],
             ),
           ),

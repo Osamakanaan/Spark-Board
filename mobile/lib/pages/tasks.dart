@@ -161,8 +161,8 @@ class ViewBar extends StatelessWidget {
                     child: Container(
                       width: 20,
                       height: 20,
-                      decoration: const BoxDecoration(color: accent, shape: BoxShape.circle),
-                      child: Center(child: Txt('$n', size: 12, w: 600, height: 1, color: Colors.white)),
+                      decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+                      child: Center(child: Txt('$n', size: 12, w: 600, height: 1, color: p.onAccent)),
                     ),
                   ),
                 ),

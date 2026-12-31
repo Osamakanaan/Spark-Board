@@ -49,6 +49,7 @@ abstract final class Ph {
   static const calendarBlankFill = IconData(0xe10a, fontFamily: 'PhFill');
   static const calendarCheckFill = IconData(0xe712, fontFamily: 'PhFill');
   static const calendarDotsFill = IconData(0xe7b4, fontFamily: 'PhFill');
+  static const checkCircleFill = IconData(0xe184, fontFamily: 'PhFill');
   static const clockFill = IconData(0xe19a, fontFamily: 'PhFill');
   static const flagFill = IconData(0xe244, fontFamily: 'PhFill');
   static const flagBannerFill = IconData(0xe622, fontFamily: 'PhFill');

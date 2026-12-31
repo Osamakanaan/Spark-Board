@@ -1,7 +1,8 @@
 import { Camera, SignOut, Trash } from '@phosphor-icons/react'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { usePhoto } from '../components/Photo'
-import { LangSeg, PageHead, ThemeSeg, useInstall } from '../components/Shell'
+import { LangSeg, PageHead, useInstall } from '../components/Shell'
+import { Looks, ThemeSeg } from '../components/Themes'
 import { Avatar } from '../components/ui'
 import { api, errCode } from '../lib/api'
 import { disablePush, enablePush, getPushSubscription, isIosSafari, isStandalone, promptInstall, pushSupported, sendTestPush } from '../lib/pwa'
@@ -165,12 +166,17 @@ export default function Account({ onSignOut }: { onSignOut: () => void }) {
         </div>
       </section>
       <div className="acct-r">
-      <section className="panel sets a" style={{ '--i': 2 } as CSSProperties}>
+      <section className="panel a" style={{ '--i': 2 } as CSSProperties}>
+        <div className="panel-h wrap">
+          <h2>{t.theme}</h2>
+          <span className="grow" />
+          <ThemeSeg className="track" />
+        </div>
+        <Looks />
+      </section>
+      <section className="panel sets a" style={{ '--i': 3 } as CSSProperties}>
         <Item label={t.language}>
           <LangSeg className="track" />
-        </Item>
-        <Item label={t.theme}>
-          <ThemeSeg className="track" />
         </Item>
         <Notifications />
         <Password />
@@ -182,7 +188,7 @@ export default function Account({ onSignOut }: { onSignOut: () => void }) {
           </Item>
         )}
       </section>
-      <button type="button" className="pillbtn a" style={{ '--i': 3 } as CSSProperties} onClick={onSignOut}>
+      <button type="button" className="pillbtn a" style={{ '--i': 4 } as CSSProperties} onClick={onSignOut}>
         <SignOut className="icon flip" />
         {t.signOut}
       </button>

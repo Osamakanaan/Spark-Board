@@ -13,6 +13,7 @@ import '../pages/task_new.dart';
 import '../pages/tasks.dart';
 import '../pages/team.dart';
 import 'icons.dart';
+import 'looks.dart';
 import 'motion.dart';
 import 'sheet.dart';
 import 'theme.dart';
@@ -37,7 +38,7 @@ class Shell extends StatelessWidget {
               child: Surface(
                 color: p.frame,
                 radius: 0,
-                wash: [Wash(accent.withValues(alpha: .09), const Offset(.6, 0), Size(.64, 190 + MediaQuery.paddingOf(context).top))],
+                wash: [Wash(p.glow.withValues(alpha: .09), const Offset(.6, 0), Size(.64, 190 + MediaQuery.paddingOf(context).top))],
               ),
             ),
           ),
@@ -98,7 +99,7 @@ class _Bar extends StatelessWidget {
               Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Ico(icon, size: 22, color: on ? ink : const Color(0xffb9b9c2)),
+                  Ico(icon, size: 22, color: on ? ink : Color.lerp(p.sideFg2, p.sideMuted, .5)),
                   if (dot && !on)
                     PositionedDirectional(
                       top: -3,
@@ -176,8 +177,8 @@ class _Bar extends StatelessWidget {
                   child: Container(
                     width: 50,
                     height: 50,
-                    decoration: const BoxDecoration(color: accent, shape: BoxShape.circle),
-                    child: const Center(child: Ico(Ph.plusBold, size: 22, color: Colors.white)),
+                    decoration: BoxDecoration(color: p.sideAccent, shape: BoxShape.circle),
+                    child: Center(child: Ico(Ph.plusBold, size: 22, color: p.sideOnAccent)),
                   ),
                 ),
               ],
@@ -288,8 +289,11 @@ class _MoreSheet extends StatelessWidget {
             ],
           ),
         ),
+        Field(
+          t.theme,
+          child: const Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [Looks(strip: true), ThemeSeg()]),
+        ),
         Field(t.language, child: const LangSeg()),
-        Field(t.theme, child: const ThemeSeg()),
         Btn(t.signOut, icon: Ph.signOut, kind: Kind.soft, wide: true, onTap: store.signOut),
       ],
     );
@@ -384,7 +388,7 @@ class _ToasterState extends State<Toaster> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Ico(Ph.sealCheckFill, size: 21, color: accent),
+                              Ico(Ph.sealCheckFill, size: 21, color: p.sideAccent),
                               const SizedBox(width: 10),
                               Flexible(
                                 child: Padding(

@@ -78,6 +78,9 @@ class Store extends ChangeNotifier {
 
   String _lang = 'ar';
   ThemeMode theme = ThemeMode.system;
+
+  /// The theme's name: 'spark', 'classic', …
+  String look = 'spark';
   String today = toDay(DateTime.now());
   S get t => S.of(_me?.lang ?? _lang);
 
@@ -94,6 +97,7 @@ class Store extends ChangeNotifier {
     final s = disk.read('session');
     _lang = s?['lang'] == 'en' ? 'en' : 'ar';
     theme = ThemeMode.values.asNameMap()[s?['theme']] ?? ThemeMode.system;
+    look = s?['look'] ?? look;
     mode = s?['mode'] == 'board' ? 'board' : 'list';
     _wantsPush = s?['push'];
     api.cookie = s?['cookie'];
@@ -122,6 +126,7 @@ class Store extends ChangeNotifier {
     'cookie': ?api.cookie,
     'lang': t.lang,
     'theme': theme.name,
+    'look': look,
     'mode': mode,
     'push': ?_wantsPush,
   });
@@ -445,6 +450,12 @@ class Store extends ChangeNotifier {
   void setTheme(ThemeMode m) {
     theme = m;
     Native.night(m.name).ignore();
+    _saveSession();
+    notifyListeners();
+  }
+
+  void setLook(String name) {
+    look = name;
     _saveSession();
     notifyListeners();
   }

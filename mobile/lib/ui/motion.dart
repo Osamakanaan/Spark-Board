@@ -1,5 +1,7 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'theme.dart';
@@ -163,6 +165,85 @@ class Drop extends StatelessWidget {
   );
 }
 
+/// Another theme opens as a circle from under the finger, over a picture of how everything looked before.
+class Reveal extends StatefulWidget {
+  const Reveal({super.key, required this.child});
+  final Widget child;
+
+  /// Does [change], which gives everything other colours.
+  static void run(BuildContext context, VoidCallback change) {
+    final whole = context.findAncestorStateOfType<_RevealState>();
+    whole == null || context.still ? change() : whole._run(change);
+  }
+
+  @override
+  State<Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
+  final _page = GlobalKey();
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 460))
+    ..addStatusListener((s) => s.isCompleted ? setState(_drop) : null);
+  Offset _at = Offset.zero;
+  ui.Image? _before;
+
+  void _drop() {
+    _before?.dispose();
+    _before = null;
+  }
+
+  void _run(VoidCallback change) {
+    final page = _page.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    setState(() {
+      _drop();
+      _before = page.toImageSync(pixelRatio: View.of(context).devicePixelRatio);
+    });
+    _c.forward(from: 0);
+    change();
+  }
+
+  @override
+  void dispose() {
+    _drop();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (e) => _at = e.localPosition,
+    child: CustomPaint(
+      foregroundPainter: _before == null ? null : _Around(_c, _before!, _at),
+      child: RepaintBoundary(key: _page, child: widget.child),
+    ),
+  );
+}
+
+/// The picture of before, around a circle that grows until nothing is left of it.
+class _Around extends CustomPainter {
+  _Around(this.t, this.before, this.at) : super(repaint: t);
+  final Animation<double> t;
+  final ui.Image before;
+  final Offset at;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final far = Offset(max(at.dx, size.width - at.dx), max(at.dy, size.height - at.dy)).distance;
+    final whole = Offset.zero & size, open = Rect.fromCircle(center: at, radius: far * const Cubic(.4, .1, .3, 1).transform(t.value));
+    canvas
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(whole)
+          ..addOval(open),
+      )
+      ..drawImageRect(before, Offset.zero & Size(before.width.toDouble(), before.height.toDouble()), whole, Paint());
+  }
+
+  @override
+  bool shouldRepaint(_Around old) => old.before != before || old.at != at;
+}
+
 /// Twelve rays fly out of the point where something got finished.
 class Burst extends StatefulWidget {
   const Burst({super.key, required this.child});
@@ -194,19 +275,20 @@ class _BurstState extends State<Burst> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => CustomPaint(foregroundPainter: _Rays(_c, () => _at), child: widget.child);
+  Widget build(BuildContext context) => CustomPaint(foregroundPainter: _Rays(_c, () => _at, context.pal.accent), child: widget.child);
 }
 
 class _Rays extends CustomPainter {
-  _Rays(this.t, this.at) : super(repaint: t);
+  _Rays(this.t, this.at, this.color) : super(repaint: t);
   final Animation<double> t;
   final Offset Function() at;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (t.value == 0 || t.value == 1) return;
     final far = 6 + 40 * ease.transform(t.value);
-    final p = Paint()..color = accent.withValues(alpha: t.value < .6 ? 1 : (1 - t.value) / .4);
+    final p = Paint()..color = color.withValues(alpha: t.value < .6 ? 1 : (1 - t.value) / .4);
     canvas.translate(at().dx, at().dy);
     for (var i = 0; i < 12; i++) {
       canvas.save();
@@ -217,24 +299,27 @@ class _Rays extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Rays old) => false;
+  bool shouldRepaint(_Rays old) => old.color != color;
 }
 
 /// The brand mark: twelve rays. [lit]: how many of them are lit, for loading and for pulling to refresh.
 class Spark extends StatelessWidget {
-  const Spark({super.key, this.size = 34, this.color = accent, this.lit = 12});
+  const Spark({super.key, this.size = 34, this.color, this.lit = 12});
   final double size, lit;
-  final Color color;
+
+  /// The theme's own colour when left out.
+  final Color? color;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _SparkPainter(color, (i) => (lit - i).clamp(.18, 1.0)));
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _SparkPainter(color ?? context.pal.accent, (i) => (lit - i).clamp(.18, 1.0)));
 }
 
 /// The mark with its rays lighting up in turn, while something loads.
 class Sparkling extends StatefulWidget {
-  const Sparkling({super.key, this.size = 52, this.color = accent});
+  const Sparkling({super.key, this.size = 52, this.color});
   final double size;
-  final Color color;
+  final Color? color;
   @override
   State<Sparkling> createState() => _SparklingState();
 }
@@ -253,12 +338,26 @@ class _SparklingState extends State<Sparkling> with SingleTickerProviderStateMix
     animation: _c,
     builder: (_, _) => CustomPaint(
       size: Size.square(widget.size),
-      painter: _SparkPainter(widget.color, (i) {
+      painter: _SparkPainter(widget.color ?? context.pal.accent, (i) {
         final p = (_c.value - i / 12) % 1;
         return p < .3 ? .18 + .82 * p / .3 : 1 - .82 * (p - .3) / .7;
       }),
     ),
   );
+}
+
+void paintSpark(Canvas canvas, double size, Color color, [double Function(int i)? light]) {
+  canvas
+    ..scale(size / 32)
+    ..translate(16, 16);
+  for (var i = 0; i < 12; i++) {
+    canvas
+      ..drawRRect(
+        RRect.fromRectAndRadius(const Rect.fromLTWH(-1.4, -14.5, 2.8, 9), const Radius.circular(1.4)),
+        Paint()..color = light == null ? color : color.withValues(alpha: light(i)),
+      )
+      ..rotate(pi / 6);
+  }
 }
 
 class _SparkPainter extends CustomPainter {
@@ -267,18 +366,7 @@ class _SparkPainter extends CustomPainter {
   final double Function(int i) light;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final k = size.width / 32;
-    canvas.scale(k);
-    canvas.translate(16, 16);
-    for (var i = 0; i < 12; i++) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(const Rect.fromLTWH(-1.4, -14.5, 2.8, 9), const Radius.circular(1.4)),
-        Paint()..color = color.withValues(alpha: light(i)),
-      );
-      canvas.rotate(pi / 6);
-    }
-  }
+  void paint(Canvas canvas, Size size) => paintSpark(canvas, size.width, color, light);
 
   @override
   bool shouldRepaint(_SparkPainter old) => true;

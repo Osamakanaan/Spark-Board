@@ -214,7 +214,7 @@ export default function BillingPage() {
   }
 
   const tile = (i: number, Ico: Icon, hue: 'accent' | 'soon' | 'ok', label: string, cents: number, unit: string) => (
-    <div className="tile a" style={{ ...at(i), '--tint': `var(--${hue})` } as CSSProperties}>
+    <div className="tile a" style={{ ...at(i), '--tint': `var(--${hue === 'accent' ? 'glow' : hue})` } as CSSProperties}>
       <span className="th">
         <span className="ic" style={{ background: `var(--${hue}-soft)`, color: `var(--${hue}-ink)` }}>
           <Ico className="icon" weight="fill" />

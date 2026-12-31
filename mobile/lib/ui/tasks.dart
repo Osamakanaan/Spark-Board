@@ -348,7 +348,7 @@ class _BoardState extends State<Board> {
           decoration: BoxDecoration(
             color: over ? p.accentSoft : p.accentSoft.withValues(alpha: 0),
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: over ? accent : (_held != null ? p.line2 : Colors.transparent), width: 1.5),
+            border: Border.all(color: over ? p.accent : (_held != null ? p.line2 : Colors.transparent), width: 1.5),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -601,7 +601,7 @@ class _CalendarViewState extends State<CalendarView> {
               mainAxisAlignment: MainAxisAlignment.center,
               spacing: 5,
               children: [
-                Txt('${d.day}', size: 16, height: 1.1, w: day == today ? 600 : 500, color: day == today && !chosen ? accent : fg),
+                Txt('${d.day}', size: 16, height: 1.1, w: day == today ? 600 : 500, color: day == today && !chosen ? p.accent : fg),
                 SizedBox(
                   height: 6,
                   child: Row(
@@ -717,7 +717,7 @@ class _ProjectDue extends StatelessWidget {
         child: Row(
           spacing: 9,
           children: [
-            const Ico(Ph.flagBannerFill, size: 17, color: accent),
+            Ico(Ph.flagBannerFill, size: 17, color: p.dark ? p.fgAccent : p.sideAccent),
             Expanded(child: Txt(project.name, size: 14.5, w: 500, color: p.dark ? p.frame : Colors.white, lines: 1, own: true)),
           ],
         ),

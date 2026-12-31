@@ -123,7 +123,7 @@ class _BillingPageState extends State<BillingPage> {
       children: [
         head,
         Rise(1, child: Txt(t.billingSub(live.length, near.length), color: p.muted)),
-        tile(2, Ph.walletFill, accent, p.accentSoft, p.accentInk, t.perMonth, month, t.perMo, big: true),
+        tile(2, Ph.walletFill, p.glow, p.accentSoft, p.accentInk, t.perMonth, month, t.perMo, big: true),
         Row(
           spacing: 12,
           children: [

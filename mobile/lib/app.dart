@@ -11,6 +11,7 @@ import 'pages/task.dart';
 import 'ui/motion.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
+import 'ui/themes.dart';
 
 class App extends StatelessWidget {
   const App(this.store, {super.key});
@@ -28,24 +29,26 @@ class App extends StatelessWidget {
           locale: Locale(store.t.lang),
           supportedLocales: const [Locale('ar'), Locale('en')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          theme: themeOf(Pal.light, ar),
-          darkTheme: themeOf(Pal.night, ar),
+          theme: themeOf(lightThemes[store.look] ?? lightThemes.values.first, ar),
+          darkTheme: themeOf(darkThemes[store.look] ?? darkThemes.values.first, ar),
           themeMode: store.theme,
-          themeAnimationDuration: const Duration(milliseconds: 300),
+          themeAnimationDuration: Duration.zero,
           builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
             value: barsOf(context.pal),
             // The phone's own text size counts, up to what the layout can hold.
             child: MediaQuery.withClampedTextScaling(
               minScaleFactor: .9,
               maxScaleFactor: 1.25,
-              child: Burst(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: child!),
-                      const Toaster(),
-                    ],
+              child: Reveal(
+                child: Burst(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(child: child!),
+                        const Toaster(),
+                      ],
+                    ),
                   ),
                 ),
               ),
